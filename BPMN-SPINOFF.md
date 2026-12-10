@@ -114,7 +114,8 @@ pnpm bpmn:triage path/to/confidential/diagrams     # see BPMN-TRIAGE.md
 
 `bpmn:check` draws the diagrams given and counts their defects. `bpmn:fuzz` draws random diagrams
 and small edits of the ones given, and shrinks each family of defect to the smallest diagram that
-still shows it, in `bpmn-fuzz-out/`. The same `--seed` and `--count` draw the same diagrams.
+still shows it, in `bpmn-fuzz-out/`. `--style document` makes diagrams as process documentation has
+them: long notes, data stores, and messages from other systems. The same `--seed` and `--count` draw the same diagrams.
 `bpmn:triage` does the same for real diagrams and takes every text out of them. All three share
 `scripts/bpmn-lab/`; what counts as misleading is `MISLEADING` in its `measure.mjs`.
 

@@ -1,0 +1,10 @@
+bpmn-beta TB
+  pool n1 "i"
+    lane n10 "p"
+      start timer n11 "policy HandlerHandlerCreatedPolicy is"
+      end n23 "CreatedClaimCreatedPayment PolicyUpdated"
+      task n24 "o"
+      task n31 "E"
+      data-store n38 "customer ClaimPolicyCreatedHandler validated ClaimServiceService customer"
+  n31 ..> n38
+  n24 ..> n38

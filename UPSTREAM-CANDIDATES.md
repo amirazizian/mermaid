@@ -17,6 +17,8 @@ upstream separately. One line each: commit, area, what was wrong.
 - `9a9f110d` swimlanes `attachedPlacement.ts`: nodes pinned on a host's border were placed in declaration order at a fixed spot; they are now placed by where their flows go, to avoid crossings.
 - (with `scripts/bpmn-lab/`) swimlanes `direction/endpointClip.ts`: a route that only touched the side of a layout box wider than its drawn shape ended in the free space between the two; it is now carried on to the shape.
 - (with `scripts/bpmn-lab/`) swimlanes `direction/routeRepair.ts`: the passes could leave a route behind a shape or on the track of an unrelated edge, and a message past a participant ignored the nodes in its way; a last pass routes such edges afresh and leaves the others as they are.
+- (with `scripts/bpmn-lab/`) swimlanes `artifactPlacement.ts`: a note or data object pinned beside its element could be left on another shape, as it was only ever moved outward; it now gets the nearest free place in its lane, or the lane grows.
+- (with `scripts/bpmn-lab/`) swimlanes `direction/routeRepair.ts` (`pinParticipantEnds`): an end on a pool that a late pass left undoubled was drawn towards the pool's centre, so a message ran at a slant across the shapes in between.
 
 ## Before merging to the main branch
 

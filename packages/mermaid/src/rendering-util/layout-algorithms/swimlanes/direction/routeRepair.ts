@@ -11,7 +11,6 @@
  * Like the rerouting of detours, this is done for edges with an end whose producer declared an
  * endpoint profile.
  */
-import { readAnchor } from '../anchoredNodes.js';
 import {
   commonGroupBox,
   GROUP_INSET,
@@ -39,6 +38,7 @@ import type { Obstacle } from './vertexPorts.js';
 const TOUCH = 1.5;
 /** A line this close along a shape's side runs on it. */
 const ON_BORDER = 2;
+const BESIDE_BORDER = 5;
 /** Two lines closer than this look like one. */
 const ONE_TRACK = 5;
 /** Edges with no end in common may run along one track for this long, as where they cross. */
@@ -48,6 +48,8 @@ const REACH = 3;
 /** What a line at the wrong shape counts, and the length at which a shared track counts as much. */
 const WRONG_SHAPE = 2;
 const LONG_TRACK = 100;
+/** How far inside the face it leaves by a line may start: a note's leaves just inside its bracket. */
+const FACE_REACH = 4;
 /** How often the edges are gone through: a new route can make room for another. */
 const SWEEPS = 3;
 /** Lines this far beside the tracks of other edges are offered to a new route. */
@@ -99,6 +101,23 @@ interface Situation {
 const distanceTo = (p: Point, r: RectBounds): number =>
   Math.hypot(Math.max(r.left - p.x, 0, p.x - r.right), Math.max(r.top - p.y, 0, p.y - r.bottom));
 
+const FACE_NORMALS: Record<string, Point | undefined> = {
+  top: { x: 0, y: -1 },
+  bottom: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
+/** Whether a route that ends at `tip` ends at the face its node is met at, if it has only one. */
+function isAtFace(tip: Point, { node, rect }: End): boolean {
+  const face = node?.metadata?.attachFace as 'top' | 'bottom' | 'left' | 'right' | undefined;
+  if (!face || !FACE_NORMALS[face]) {
+    return true;
+  }
+  const across = FACE_NORMALS[face].x === 0 ? tip.y : tip.x;
+  return Math.abs(across - rect[face]) <= FACE_REACH;
+}
+
 /**
  * How much of a route misleads. A line behind a shape or short of one counts twice as much as a
  * short track shared with another edge, and a longer shared track counts more.
@@ -108,9 +127,13 @@ export function misleadingScore(points: Point[], { ends, shapes, others }: Situa
   const enters = (rect: RectBounds) =>
     points.some((p, i) => i > 0 && segmentEntersRect(points[i - 1], p, rect, TOUCH));
   score += WRONG_SHAPE * shapes.filter(enters).length;
+  // Right beside the border of another shape, a line reads as part of it.
+  score += shapes.filter((rect) =>
+    points.some((p, i) => i > 0 && segmentHugsRect(points[i - 1], p, rect, BESIDE_BORDER))
+  ).length;
   for (const [i, end] of ends.entries()) {
     const tip = i === 0 ? points[0] : points[points.length - 1];
-    if (distanceTo(tip, end.rect) > REACH) {
+    if (distanceTo(tip, end.rect) > REACH || !isAtFace(tip, end)) {
       score += WRONG_SHAPE;
     }
     if (!end.isBand && enters(end.rect)) {
@@ -146,7 +169,11 @@ export function misleadingScore(points: Point[], { ends, shapes, others }: Situa
 
 /** The ports of a node, with ones beside the middle of each face for when that is taken. */
 function nodePorts(end: End): Port[] {
-  const ports = portsOf(end.node, end.rect);
+  // A node that is met at one face only, such as a note at its bracket.
+  const face = FACE_NORMALS[end.node?.metadata?.attachFace as string];
+  const ports = portsOf(end.node, end.rect).filter(
+    (port) => !face || (port.out.x === face.x && port.out.y === face.y)
+  );
   if (meetsAtVertices(end.node)) {
     return ports;
   }
@@ -270,13 +297,29 @@ function routeAfresh(
   );
 }
 
-/** Doubles the ends on a participant: the renderer reads a doubled end as one to leave in place. */
-function pinBandEnds(route: Point[], ends: [End, End]): Point[] {
-  return [
-    ...(ends[0].isBand ? [{ ...route[0] }] : []),
-    ...route,
-    ...(ends[1].isBand ? [{ ...route[route.length - 1] }] : []),
-  ];
+/**
+ * Doubles each end that lies on a participant or a note, for the renderer, which leaves a doubled
+ * end in place and draws any other one from its neighbour, at a slant. A pass that takes a
+ * route apart and joins it again drops the second point, so this is done once all of them ran.
+ */
+export function pinParticipantEnds(edges: unknown[], nodeByIdMap: Map<string, any>): void {
+  for (const edge of edges as RoutedEdge[]) {
+    const ends = [edge.start, edge.end].map((id) => (id ? nodeByIdMap.get(id) : undefined));
+    if (edge.isLayoutOnly || !edge.points || !ends.some((node) => declaresEndpointProfile(node))) {
+      continue;
+    }
+    const route = dedupeConsecutivePoints(edge.points, 1e-3);
+    // A node met at one face only is drawn to like a participant.
+    const [first, last] = ends.map((node) => Boolean(node?.isGroup || node?.metadata?.attachFace));
+    if (route.length < 3 || (!first && !last)) {
+      continue;
+    }
+    edge.points = [
+      ...(first ? [{ ...route[0] }] : []),
+      ...route,
+      ...(last ? [{ ...route[route.length - 1] }] : []),
+    ];
+  }
 }
 
 /** Routes the edges that mislead afresh, where that takes away some of what misleads. */
@@ -298,9 +341,7 @@ export function repairMisleadingRoutes(edges: unknown[], nodeByIdMap: Map<string
       !dst ||
       src.id === dst.id ||
       (src.isBand && dst.isBand) ||
-      !ends.some((end) => declaresEndpointProfile(end!.node)) ||
-      // A line to a node stood off its host is laid with the node, beside the host.
-      ends.some((end) => readAnchor(end!.node)?.gap)
+      !ends.some((end) => declaresEndpointProfile(end!.node))
     ) {
       return [];
     }
@@ -342,7 +383,7 @@ export function repairMisleadingRoutes(edges: unknown[], nodeByIdMap: Map<string
         const score = route && route.length >= 2 ? misleadingScore(route, situation) : least;
         if (score < least) {
           least = score;
-          edge.points = pinBandEnds(route!, ends);
+          edge.points = route;
           changed = true;
         }
         if (least === 0) {

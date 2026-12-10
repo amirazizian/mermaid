@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { parseBpmn } from '../../packages/mermaid/src/diagrams/bpmn/parser/bpmn.parser.js';
 import { anonymise, assertAnonymous, FILLERS } from './anonymise.mjs';
 import { isTidy } from './cases.mjs';
+import { generateDocument } from './document.mjs';
 import { generate } from './generate.mjs';
 import { flowEnds, parse, useParser, write } from './model.mjs';
 import { mutate } from './mutate.mjs';
@@ -112,6 +113,12 @@ describe('generate and mutate', () => {
       expect(() => parse(write(generate(seed))), `seed ${seed}`).not.toThrow();
     }
   }, 60_000);
+
+  it('gives process documentation the parser takes', () => {
+    for (const seed of seeds) {
+      expect(() => parse(write(generateDocument(seed))), `seed ${seed}`).not.toThrow();
+    }
+  });
 
   it('gives the same diagram for the same seed', () => {
     expect(write(generate(7))).toBe(write(generate(7)));

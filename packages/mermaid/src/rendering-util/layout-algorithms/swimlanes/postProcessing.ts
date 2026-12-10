@@ -30,10 +30,12 @@ import {
 } from './direction/materializedGeometry.js';
 import { simplifyDetouredEdges } from './direction/detourSimplification.js';
 import { rerouteDetouredEdges } from './direction/detourRerouting.js';
-import { repairMisleadingRoutes } from './direction/routeRepair.js';
+import { pinParticipantEnds, repairMisleadingRoutes } from './direction/routeRepair.js';
 import { anchorLabelsToPolyline } from './direction/labelAnchoring.js';
 import { straightenCollinearSiblingDetours } from './direction/siblingSharedFaceRouting.js';
 import { nudgeSharedInteriorSubpaths } from './direction/sharedTrackNudging.js';
+import { settleArtifacts } from './artifactPlacement.js';
+import { isLaneIn } from './lanes.js';
 import { clearAnchoredOverlaps, pinAnchoredNodes, squareAnchoredEdges } from './anchoredNodes.js';
 import { straightenAlignedCrossLaneEdges } from './direction/alignedEdgeStraightening.js';
 import { alignTerminalLegsToPorts } from './direction/terminalLegAlignment.js';
@@ -94,7 +96,11 @@ export function postProcessSwimlaneLayout(layout: LayoutData, direction?: string
     space: 'final',
     direction: direction === 'LR' || direction === 'RL' || direction === 'BT' ? direction : 'TB',
   });
-  const settledPins = clearAnchoredOverlaps(layout, pins);
+  const settledPins = settleArtifacts(
+    layout,
+    clearAnchoredOverlaps(layout, pins, isLaneIn(nodes)),
+    direction === 'LR' || direction === 'RL' || direction === 'BT' ? direction : 'TB'
+  );
   squareAnchoredEdges(layout, settledPins);
 
   linkParticipantBands(layout);
@@ -220,6 +226,7 @@ export function postProcessSwimlaneLayout(layout: LayoutData, direction?: string
   approachBordersSquarely(edges, nodeByIdMap);
   // Last, so that no pass after it can bring back what it takes out.
   repairMisleadingRoutes(edges, nodeByIdMap);
+  pinParticipantEnds(edges, nodeByIdMap);
   anchorLabelsOfDeclaredShapes(edges, nodeByIdMap, contentNodes);
 
   // A lane that holds lanes is framed round them once every route is final.

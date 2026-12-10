@@ -1,0 +1,27 @@
+bpmn-beta TB
+  pool n1 "w"
+    start timer n2 "c"
+    task n3 "with UpdatedEventClaim policy CreatedPaymentPaymentCreated the and"
+    task n4 "with PaymentEventClaimEvent"
+    task n5 "p"
+    task n6 "v"
+    task n7 "v"
+    start message n11 "policy ServiceUpdatedPolicy"
+    or n12 "E"
+    task n13 "p"
+    xor n14 "a"
+  pool n20 "p"
+  pool n21 "v"
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5
+  n5 --> n6
+  n6 --> n7
+  n11 --> n12
+  n12 f7@--> n13
+  f7@{ label: "no" }
+  n13 --> n7
+  n12 --> n14
+  n20 -.-> n11
+  n21 f11@-.-> n11
+  f11@{ label: "with with EventEventCreatedUpdatedPolicy", message: initiating }

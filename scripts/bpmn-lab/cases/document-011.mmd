@@ -1,0 +1,15 @@
+bpmn-beta LR
+  pool n1 "H"
+    start message n2 "with HandlerServiceCreated"
+    task n6 "c"
+    xor n7 "t"
+    end n8 "the policy CreatedPaymentClaimHandler"
+    xor n9 "PaymentCreatedClaim customer claim policy the is"
+    note n15 "is the customer validated UpdatedClaimClaimEvent the of is of payment ClaimPaymentEventHandler with with policy and validated payment is and of customer and policy validated of policy the with customer customer payment customer customer UpdatedPolicy claim with"
+  pool n16 "S"
+  n6 --> n7
+  n7 f2@--> n8
+  f2@{ label: "no" }
+  n7 --> n9
+  n15 ... n9
+  n16 -.-> n2

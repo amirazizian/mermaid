@@ -3,6 +3,7 @@ import type { DiagramStyleClassDef } from '../../diagram-api/types.js';
 import { log } from '../../logger.js';
 import { getDiagramElement } from '../../rendering-util/insertElementsForSize.js';
 import { render } from '../../rendering-util/render.js';
+import { turnBracketsToTheirElements } from '../../rendering-util/rendering-elements/shapes/bpmnAnnotation.js';
 import { setupViewPortForSVG } from '../../rendering-util/setupViewPortForSVG.js';
 import type { LayoutData } from '../../rendering-util/types.js';
 import utils from '../../utils.js';
@@ -60,6 +61,7 @@ async function drawSubprocessContents(diag: any, svg: any, id: string, conf: any
     // A layout draws into the first group of what it is given.
     group.append('g');
     await render(data, group);
+    turnBracketsToTheirElements(group.node(), data.nodes);
     group.selectAll(`[data-id="${DEFAULT_LANE}"], [id="${contentId}-${DEFAULT_LANE}"]`).remove();
     const element = group.node() as SVGGElement;
     // Measured from what is drawn, so the lane's empty band is left out.
@@ -164,6 +166,7 @@ export const draw = async function (_text: string, id: string, _version: string,
     conf
   );
   await render(data4Layout, svg);
+  turnBracketsToTheirElements(svg.node(), data4Layout.nodes);
   placeSubprocessContents(svg, contents);
   avoidCaptionCrossings(svg.node());
   clearGroupTitles(svg.node());

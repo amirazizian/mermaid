@@ -10,6 +10,8 @@
  * --count  diagrams to draw; with base files, half are random and half are edits of those
  * --seed   the first seed; the same seed and count draw the same diagrams
  * --cases  how many defects to shrink, one per family (see familyOf in bpmn-lab/cases.mjs)
+ * --style  process (blocks of steps across lanes) or document (long notes, data stores and messages,
+ *          as in process documentation)
  * --all    also shrink defects that are hard to read but not misleading
  * --out    where cases (.mmd, .png with the flows concerned in red) and report.md are written
  *
@@ -21,6 +23,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { inParallel, openLab } from './bpmn-lab/browser.mjs';
 import { countTable, familyOf, inspect, isValid, shrinkTo } from './bpmn-lab/cases.mjs';
+import { generateDocument } from './bpmn-lab/document.mjs';
 import { generate } from './bpmn-lab/generate.mjs';
 import { MISLEADING } from './bpmn-lab/measure.mjs';
 import { loadParser, readModel } from './bpmn-lab/model.mjs';
@@ -39,6 +42,7 @@ const { values, positionals } = parseArgs({
       default: String(Math.max(1, Math.min(12, availableParallelism() - 2))),
     },
     all: { type: 'boolean', default: false },
+    style: { type: 'string', default: 'process' },
   },
 });
 const [count, seed, cases, max, workers] = [
@@ -65,7 +69,7 @@ const rows = await inParallel(Array.from({ length: count }), workers, async (_, 
     model = edited;
     origin = `${path.basename(positionals[which])}, edit "${edit}", seed ${at}`;
   } else {
-    model = generate(at, { max });
+    model = (values.style === 'document' ? generateDocument : generate)(at, { max });
   }
   if (!isValid(model)) {
     return { origin, skipped: true, defects: [] };
