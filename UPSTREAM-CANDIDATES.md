@@ -17,3 +17,8 @@ upstream separately. One line each: commit, area, what was wrong.
 - `9a9f110d` swimlanes `attachedPlacement.ts`: nodes pinned on a host's border were placed in declaration order at a fixed spot; they are now placed by where their flows go, to avoid crossings.
 - (with `scripts/bpmn-lab/`) swimlanes `direction/endpointClip.ts`: a route that only touched the side of a layout box wider than its drawn shape ended in the free space between the two; it is now carried on to the shape.
 - (with `scripts/bpmn-lab/`) swimlanes `direction/routeRepair.ts`: the passes could leave a route behind a shape or on the track of an unrelated edge, and a message past a participant ignored the nodes in its way; a last pass routes such edges afresh and leaves the others as they are.
+
+## Before merging to the main branch
+
+- [ ] `scripts/bpmn-lab/bpmn-lab.spec.ts`, "gives diagrams the parser takes": go down from 3,000 seeds
+      to about 300 and drop its 60 s time limit. Keep seed 1230, which once crashed the generator.
