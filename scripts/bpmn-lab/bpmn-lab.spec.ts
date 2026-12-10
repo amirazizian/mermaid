@@ -106,11 +106,12 @@ describe('anonymise', () => {
 describe('generate and mutate', () => {
   const seeds = Array.from({ length: 300 }, (_, i) => i + 1);
 
+  // Takes seconds here and several times that on a CI machine, so it has a limit of its own.
   it('gives diagrams the parser takes', () => {
     for (let seed = 1; seed <= 3000; seed++) {
       expect(() => parse(write(generate(seed))), `seed ${seed}`).not.toThrow();
     }
-  });
+  }, 60_000);
 
   it('gives the same diagram for the same seed', () => {
     expect(write(generate(7))).toBe(write(generate(7)));
