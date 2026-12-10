@@ -104,6 +104,20 @@ events stay associations; a sequence flow that crosses pools is written into its
 process, which BPMN does not allow; message flows to elements inside an expanded sub-process
 reference those elements but their waypoints end at the sub-process border, as drawn.
 
+## Finding layout defects
+
+```sh
+pnpm bpmn:check --strict --detail diagrams/*.mmd   # exit code 1 on a misleading defect
+pnpm bpmn:fuzz --count 2000 e2e/platform/dev-diagrams/diagrams/bpmn/*.mmd
+pnpm bpmn:triage path/to/confidential/diagrams     # see BPMN-TRIAGE.md
+```
+
+`bpmn:check` draws the diagrams given and counts their defects. `bpmn:fuzz` draws random diagrams
+and small edits of the ones given, and shrinks each family of defect to the smallest diagram that
+still shows it, in `bpmn-fuzz-out/`. The same `--seed` and `--count` draw the same diagrams.
+`bpmn:triage` does the same for real diagrams and takes every text out of them. All three share
+`scripts/bpmn-lab/`; what counts as misleading is `MISLEADING` in its `measure.mjs`.
+
 ## Syntax reference
 
 - `packages/mermaid/src/docs/syntax/bpmn.md` — the tour.

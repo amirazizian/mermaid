@@ -83,5 +83,9 @@ mermaid-parser.tar.gz
 test-results/
 .playwright-mcp/
 
+# Written by scripts/bpmn-fuzz.mjs and scripts/bpmn-triage.mjs. Triage reads confidential diagrams.
+bpmn-fuzz-out/
+bpmn-triage-out/
+
 # Copied from packages/mermaid by the build (.esbuild/build.ts); packed into the tiny tarball.
 packages/tiny/THIRD_PARTY_NOTICES
