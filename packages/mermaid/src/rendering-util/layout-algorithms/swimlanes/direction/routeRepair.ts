@@ -3,8 +3,8 @@
  * diagram for another one is routed afresh, and every other edge is left exactly as it is.
  *
  * An edge misleads when it runs behind a shape it has nothing to do with (and then seems to start
- * or end there), runs under its own end or on its border, stops short of a shape it belongs to, or shares a track
- * with an edge it has no end in common with. The passes before this one each keep clear of some of
+ * or end there), runs under its own end or on its border, stops short of a shape it belongs to, shares a track
+ * with an edge it has no end in common with, or crosses one that it also runs close beside. The passes before this one each keep clear of some of
  * these and not of others, and a pass can bring back what an earlier one took out; this one looks
  * at what is left. A new route is taken only when less of the edge misleads.
  *
@@ -13,6 +13,7 @@
  */
 import {
   commonGroupBox,
+  crossingsOf,
   GROUP_INSET,
   PORT_STUB,
   portsOf,
@@ -31,7 +32,13 @@ import type { RoutedEdge } from './endpointClip.js';
 import { dedupeConsecutivePoints, rectOfNodeBounds } from './geometry.js';
 import type { Point, RectBounds } from './geometry.js';
 import { foreignParticipantBoxes } from './participantLinks.js';
-import { segmentEntersRect, segmentHugsRect, sharedLength } from './vertexPorts.js';
+import {
+  bendsOf,
+  lengthOf,
+  segmentEntersRect,
+  segmentHugsRect,
+  sharedLength,
+} from './vertexPorts.js';
 import type { Obstacle } from './vertexPorts.js';
 
 /** A route may touch a shape this far in before it counts as running behind it. */
@@ -43,6 +50,9 @@ const BESIDE_BORDER = 5;
 const ONE_TRACK = 5;
 /** Edges with no end in common may run along one track for this long, as where they cross. */
 const SHARED_SLACK = 8;
+/** Two lines that cross are followed into each other when they also run this close, for this long. */
+const BESIDE = 9;
+const TANGLE = 20;
 /** A route this far from the shape it ends at stops short of it. */
 const REACH = 3;
 /** What a line at the wrong shape counts, and the length at which a shared track counts as much. */
@@ -81,6 +91,12 @@ const ENDS_APART = 10;
 /** How far from a participant's corner a message may meet its border. */
 const BAND_CORNER = 12;
 
+/** How far past the room kept for a caption a message runs, and how far off the title of the pool it enters. */
+const PAST_CAPTION = 4;
+const BELOW_TITLE = 10;
+/** How much longer a message may get to save a crossing. */
+const LONGER_WAY = 120;
+
 interface End {
   id: string;
   node: any;
@@ -118,6 +134,14 @@ function isAtFace(tip: Point, { node, rect }: End): boolean {
   return Math.abs(across - rect[face]) <= FACE_REACH;
 }
 
+/** Whether two level or upright segments meet, at a corner or an end too. */
+function meet(a1: Point, b1: Point, a2: Point, b2: Point): boolean {
+  const overlaps = (axis: 'x' | 'y') =>
+    Math.max(Math.min(a1[axis], b1[axis]), Math.min(a2[axis], b2[axis])) <=
+    Math.min(Math.max(a1[axis], b1[axis]), Math.max(a2[axis], b2[axis]));
+  return overlaps('x') && overlaps('y');
+}
+
 /**
  * How much of a route misleads. A line behind a shape or short of one counts twice as much as a
  * short track shared with another edge, and a longer shared track counts more.
@@ -149,19 +173,20 @@ export function misleadingScore(points: Point[], { ends, shapes, others }: Situa
       continue;
     }
     let shared = 0;
+    let beside = 0;
+    let meets = false;
     for (let i = 1; i < points.length; i++) {
       for (let j = 1; j < other.points.length; j++) {
-        shared += sharedLength(
-          points[i - 1],
-          points[i],
-          other.points[j - 1],
-          other.points[j],
-          ONE_TRACK
-        );
+        const pair = [points[i - 1], points[i], other.points[j - 1], other.points[j]] as const;
+        shared += sharedLength(...pair, ONE_TRACK);
+        beside += sharedLength(...pair, BESIDE);
+        meets ||= meet(...pair);
       }
     }
     if (shared > SHARED_SLACK) {
       score += 1 + Math.min(1, shared / LONG_TRACK);
+    } else if (meets && beside > TANGLE) {
+      score += 1 + Math.min(1, beside / LONG_TRACK) / 2;
     }
   }
   return score;
@@ -222,7 +247,8 @@ function routeAfresh(
   old: Point[],
   situation: Situation,
   { margin, portStub, inset }: (typeof TRIES)[number],
-  holder: RectBounds | undefined
+  holder: RectBounds | undefined,
+  more: { xs: number[]; ys: number[] } = { xs: [], ys: [] }
 ): Point[] | undefined {
   const { ends, others } = situation;
   const boxes = ends.filter((e) => !e.isBand).map((e) => e.rect);
@@ -266,8 +292,8 @@ function routeAfresh(
   );
   const beside = (v: number) => [v - BESIDE_TRACK, v + BESIDE_TRACK];
   const extra = {
-    xs: tracks.filter((t) => !t.horizontal).flatMap((t) => beside(t.a.x)),
-    ys: tracks.filter((t) => t.horizontal).flatMap((t) => beside(t.a.y)),
+    xs: [...more.xs, ...tracks.filter((t) => !t.horizontal).flatMap((t) => beside(t.a.x))],
+    ys: [...more.ys, ...tracks.filter((t) => t.horizontal).flatMap((t) => beside(t.a.y))],
   };
   const ports: (Port[] | undefined)[] = ends.map((e) => (e.isBand ? undefined : nodePorts(e)));
   const past = {
@@ -322,8 +348,98 @@ export function pinParticipantEnds(edges: unknown[], nodeByIdMap: Map<string, an
   }
 }
 
-/** Routes the edges that mislead afresh, where that takes away some of what misleads. */
-export function repairMisleadingRoutes(edges: unknown[], nodeByIdMap: Map<string, any>): void {
+/** What a caption written above its shape would take up: by now it is kept room for below it. */
+function captionAbove({ shape, text }: Obstacle): RectBounds | undefined {
+  return shape && text && text.top >= shape.bottom
+    ? { ...text, top: shape.top - (text.bottom - text.top), bottom: shape.top }
+    : undefined;
+}
+
+/**
+ * Takes a message between a participant and a node past the flows it crosses, where a track beside
+ * the captions of the nodes on its way does that without a longer way round. The straight run and
+ * the detour it is first drawn with keep clear of shapes only.
+ */
+function uncrossParticipantLinks(
+  links: Repairable[],
+  obstacles: Obstacle[],
+  situationOf: (link: Repairable) => Situation,
+  nodeByIdMap: Map<string, any>,
+  direction: string | undefined
+): void {
+  const isLevelFlow = direction === 'LR' || direction === 'RL';
+  const captions = obstacles.flatMap((o) => captionAbove(o) ?? []);
+  for (const link of links) {
+    const { edge, ends } = link;
+    if (ends[0].isBand === ends[1].isBand) {
+      continue;
+    }
+    const situation = situationOf(link);
+    const others = situation.others.map((o) => o.points);
+    const old = dedupeConsecutivePoints(edge.points!, 1e-3);
+    const crossings = crossingsOf(old, others);
+    if (old.length < 2 || crossings === 0) {
+      continue;
+    }
+    // The title bands of the pool and the lanes the node is in are no place for a line.
+    const body = {
+      left: Number.NEGATIVE_INFINITY,
+      right: Number.POSITIVE_INFINITY,
+      top: Number.NEGATIVE_INFINITY,
+      bottom: Number.POSITIVE_INFINITY,
+    };
+    const start = isLevelFlow ? 'left' : 'top';
+    for (
+      let holder = nodeByIdMap.get(ends.find((end) => !end.isBand)!.node.parentId);
+      holder;
+      holder = nodeByIdMap.get(holder.parentId)
+    ) {
+      const title = holder.groupTitleRect as RectBounds | undefined;
+      if (title) {
+        body[start] = Math.max(body[start], isLevelFlow ? title.right : title.bottom);
+      }
+    }
+    const texts = [...situation.texts, ...captions];
+    const levels = texts.flatMap((r) => [r.top - PAST_CAPTION, r.bottom + PAST_CAPTION]);
+    const route = routeAfresh(
+      old,
+      { ...situation, texts },
+      TRIES[1],
+      { ...body, [start]: body[start] + BELOW_TITLE - TRIES[1].inset },
+      { xs: [], ys: levels }
+    );
+    const hits = (points: Point[]) =>
+      texts.filter((r) =>
+        points.some((p, i) => i > 0 && segmentEntersRect(points[i - 1], p, r, TOUCH))
+      ).length;
+    if (
+      route &&
+      route.length >= 2 &&
+      crossingsOf(route, others) < crossings &&
+      bendsOf(route) <= Math.max(bendsOf(old), 2) &&
+      lengthOf(route) <= lengthOf(old) + LONGER_WAY &&
+      hits(route) <= hits(old) &&
+      misleadingScore(route, situation) <= misleadingScore(old, situation)
+    ) {
+      edge.points = route;
+    }
+  }
+}
+
+interface Repairable {
+  edge: RoutedEdge;
+  ends: [End, End];
+}
+
+/**
+ * Routes the edges that mislead afresh, where that takes away some of what misleads, after taking
+ * the messages of participants past flows they need not cross.
+ */
+export function repairMisleadingRoutes(
+  edges: unknown[],
+  nodeByIdMap: Map<string, any>,
+  direction?: string
+): void {
   const routed = (edges as RoutedEdge[]).filter(
     (e) => !e.isLayoutOnly && e.points && e.points.length >= 2
   );
@@ -333,7 +449,7 @@ export function repairMisleadingRoutes(edges: unknown[], nodeByIdMap: Map<string
     const rect = node && (isBand ? rectOfNodeBounds(node) : endpointRectOf(node));
     return id && rect ? { id, node, rect, isBand } : undefined;
   };
-  const repairable = routed.flatMap((edge) => {
+  const repairable: Repairable[] = routed.flatMap((edge) => {
     const ends = [endOf(edge.start), endOf(edge.end)];
     const [src, dst] = ends;
     if (
@@ -352,26 +468,32 @@ export function repairMisleadingRoutes(edges: unknown[], nodeByIdMap: Map<string
   }
   const obstacles: Obstacle[] = obstaclesOf(nodeByIdMap);
   const nodes = [...nodeByIdMap.values()];
+  const situationOf = ({ edge, ends }: Repairable): Situation => {
+    const exempt = new Set([ends[0].id, ends[1].id, labelNodeIdOf(edge)]);
+    const inTheWay = obstacles.filter((o) => !exempt.has(o.id));
+    return {
+      ends,
+      shapes: [
+        ...inTheWay.flatMap((o) => (o.shape ? [o.shape] : [])),
+        ...(ends.some((end) => end.isBand)
+          ? foreignParticipantBoxes(nodes, edge.start, edge.end)
+          : []),
+      ],
+      texts: inTheWay.flatMap((o) => (o.text ? [o.text] : [])),
+      others: routed
+        .filter((e) => e !== edge)
+        .map((e) => ({
+          points: dedupeConsecutivePoints(e.points!, 1e-3),
+          related: e.start === edge.start || e.end === edge.end,
+        })),
+    };
+  };
+  uncrossParticipantLinks(repairable, obstacles, situationOf, nodeByIdMap, direction);
   for (let sweep = 0; sweep < SWEEPS; sweep++) {
     let changed = false;
     for (const { edge, ends } of repairable) {
-      const exempt = new Set([ends[0].id, ends[1].id, labelNodeIdOf(edge)]);
-      const inTheWay = obstacles.filter((o) => !exempt.has(o.id));
       const hasBand = ends.some((end) => end.isBand);
-      const situation: Situation = {
-        ends,
-        shapes: [
-          ...inTheWay.flatMap((o) => (o.shape ? [o.shape] : [])),
-          ...(hasBand ? foreignParticipantBoxes(nodes, edge.start, edge.end) : []),
-        ],
-        texts: inTheWay.flatMap((o) => (o.text ? [o.text] : [])),
-        others: routed
-          .filter((e) => e !== edge)
-          .map((e) => ({
-            points: dedupeConsecutivePoints(e.points!, 1e-3),
-            related: e.start === edge.start || e.end === edge.end,
-          })),
-      };
+      const situation = situationOf({ edge, ends });
       const old = dedupeConsecutivePoints(edge.points!, 1e-3);
       let least = old.length < 2 ? Number.POSITIVE_INFINITY : misleadingScore(old, situation);
       if (least === 0) {

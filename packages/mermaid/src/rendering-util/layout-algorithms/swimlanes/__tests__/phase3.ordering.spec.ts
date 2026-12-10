@@ -110,4 +110,23 @@ describe('Phase 3 — Vertex Ordering', () => {
     expect(ordered.layers[1]).toEqual(['K', 'J']);
     expect(after).toBeLessThan(before);
   });
+
+  it('Keeps a node with no way onward on the side of the node before it', () => {
+    // The last sweep goes upward, where the two ends have nothing below them to go by.
+    const nodes = ['left', 'right', 'end', 'error', 'task', 'next'];
+    const g = mkGraph(nodes, [
+      ['left', 'end'],
+      ['right', 'error'],
+      ['right', 'task'],
+      ['task', 'next'],
+    ]);
+    const layering: Layering = {
+      layers: [['left', 'right'], ['end', 'error', 'task'], ['next']],
+      rankOf: { left: 0, right: 0, end: 1, error: 1, task: 1, next: 2 },
+      dummy: new Set(),
+    };
+    const ordered = orderLayers(layering, g);
+    expect(totalCrossings(ordered.layers, g.edges)).toBe(0);
+    expect(ordered.layers[1][0]).toBe(ordered.layers[0][0] === 'left' ? 'end' : 'task');
+  });
 });

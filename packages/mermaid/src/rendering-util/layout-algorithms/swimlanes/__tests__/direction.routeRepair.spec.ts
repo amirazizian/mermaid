@@ -111,6 +111,96 @@ describe('repairMisleadingRoutes', () => {
     expect([straight, winding]).toEqual(before);
   });
 
+  it('draws two flows that cross apart, where they ran close beside each other', () => {
+    // Each gateway flows to the shape under the other, down tracks 6px apart.
+    const left = pointed('left', 0, 0, 50);
+    const right = pointed('right', 135, 0, 50);
+    const end = pointed('end', 100, 143, 36);
+    const work = task('work', -4, 143);
+    const toEnd: TestEdge = {
+      id: 'a',
+      start: 'left',
+      end: 'end',
+      points: [
+        { x: 25, y: 0 },
+        { x: 88, y: 0 },
+        { x: 88, y: 101 },
+        { x: 100, y: 101 },
+        { x: 100, y: 125 },
+      ],
+    };
+    const toWork: TestEdge = {
+      id: 'b',
+      start: 'right',
+      end: 'work',
+      points: [
+        { x: 110, y: 0 },
+        { x: 82, y: 0 },
+        { x: 82, y: 79 },
+        { x: -4, y: 79 },
+        { x: -4, y: 103 },
+      ],
+    };
+    const beside = () =>
+      toEnd.points
+        .slice(1)
+        .flatMap((p, i) =>
+          toWork.points
+            .slice(1)
+            .map((q, j) => sharedLength(toEnd.points[i], p, toWork.points[j], q, 9))
+        )
+        .reduce((a, b) => a + b, 0);
+    expect(beside()).toBeGreaterThan(70);
+    repairMisleadingRoutes([toEnd, toWork], nodes(left, right, end, work));
+    expect(beside()).toBeLessThanOrEqual(20);
+  });
+
+  it('takes a message over the caption of an event rather than through its flow', () => {
+    const pool = {
+      id: 'pool',
+      isGroup: true,
+      x: 0,
+      y: 200,
+      width: 400,
+      height: 400,
+      groupTitleRect: { left: -200, right: 200, top: 0, bottom: 21 },
+    };
+    const sender = { id: 'sender', isGroup: true, x: 300, y: 200, width: 100, height: 400 };
+    const event = (id: string, x: number) => ({
+      ...pointed(id, x, 84, 36),
+      width: 60,
+      height: 96,
+      parentId: 'pool',
+    });
+    const [first, second] = [event('first', -100), event('second', 50)];
+    const next = { ...task('next', 50, 212), parentId: 'pool' };
+    const flow: TestEdge = {
+      id: 'f',
+      start: 'second',
+      end: 'next',
+      points: [
+        { x: 50, y: 102 },
+        { x: 50, y: 172 },
+      ],
+    };
+    const message: TestEdge = {
+      id: 'm',
+      start: 'sender',
+      end: 'first',
+      points: [
+        { x: 250, y: 120 },
+        { x: -54, y: 120 },
+        { x: -54, y: 84 },
+        { x: -82, y: 84 },
+      ],
+    };
+    repairMisleadingRoutes([flow, message], nodes(pool, sender, first, second, next), 'TB');
+    const level = message.points[0].y;
+    expect(level).toBeGreaterThan(21);
+    expect(level).toBeLessThan(84 - 18);
+    expect(message.points[message.points.length - 1]).toEqual({ x: -82, y: 84 });
+  });
+
   it('lets two flows to one target share a track', () => {
     const [a, b, c] = [task('a', 0, 0), task('b', 0, 200), task('c', 300, 100)];
     const first: TestEdge = {

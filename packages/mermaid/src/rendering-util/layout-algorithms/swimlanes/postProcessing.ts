@@ -225,7 +225,7 @@ export function postProcessSwimlaneLayout(layout: LayoutData, direction?: string
   meetDiamondsAtTheirVertex(edges, nodeByIdMap);
   approachBordersSquarely(edges, nodeByIdMap);
   // Last, so that no pass after it can bring back what it takes out.
-  repairMisleadingRoutes(edges, nodeByIdMap);
+  repairMisleadingRoutes(edges, nodeByIdMap, direction);
   pinParticipantEnds(edges, nodeByIdMap);
   anchorLabelsOfDeclaredShapes(edges, nodeByIdMap, contentNodes);
 

@@ -14,6 +14,7 @@
  *   lineThroughText   a flow passes over a caption, a flow label, a lane or frame title
  *                     (its own label excepted)
  *   lineOnLine        two flows run along the same track for more than 6px, other than as
+ *   tangled           two flows that cross and run within 8px beside each other for 24px or more
  *   sharedTrunk       two flows from one shape, or to one, that share a track
  *   textOnText        two texts overlap
  *   textOnShape       a text overlaps a shape it does not belong to

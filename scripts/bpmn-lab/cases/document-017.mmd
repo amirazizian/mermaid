@@ -1,0 +1,23 @@
+bpmn-beta TB
+  pool shop "Shop"
+    start message order "Order"
+    task check "Check"
+    xor valid "Valid?"
+    task pack "Pack"
+    xor sent "Sent?"
+    end error rejected "Rejected"
+    start message undo "Cancel order"
+    task refund "Refund"
+    xor paid "Paid?"
+    end closed "Closed"
+  pool buyer "Buyer"
+  order --> check
+  check --> valid
+  valid --> rejected
+  valid --> pack
+  pack --> sent
+  undo --> refund
+  refund --> paid
+  paid --> closed
+  buyer -.-> order
+  buyer -.-> undo

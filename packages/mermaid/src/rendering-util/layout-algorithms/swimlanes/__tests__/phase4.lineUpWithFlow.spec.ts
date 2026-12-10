@@ -20,10 +20,10 @@ function mkGraph(widths: Record<string, number>, edgePairs: [string, string][]):
   };
 }
 
-const place = (g: Graph, layers: string[][], straightenChains: boolean) =>
-  assignCoordinates({ layers } as OrderedLayers, g, { nodeGap: 20, straightenChains }).x;
+const place = (g: Graph, layers: string[][], lineUpWithFlow: boolean) =>
+  assignCoordinates({ layers } as OrderedLayers, g, { nodeGap: 20, lineUpWithFlow }).x;
 
-describe('straightenChains', () => {
+describe('lineUpWithFlow', () => {
   // a1 -> a2 -> a3 beside b1 -> b2, where b2 is wider than b1: every rank is centred on
   // its own, so the a chain wanders across the lane by half the difference.
   const twoChains = () =>
@@ -52,14 +52,32 @@ describe('straightenChains', () => {
     expect(x.b1 - 50 - (x.a1 + 50)).toBeGreaterThanOrEqual(20);
   });
 
-  it('leaves a merge centred between its branches', () => {
-    const g = mkGraph({ s: 60, up: 100, down: 100, e: 60 }, [
+  it('puts the longest way of a fork and of a merge on its line', () => {
+    const g = mkGraph({ s: 60, up: 100, down: 100, more: 100, e: 60 }, [
       ['s', 'up'],
       ['s', 'down'],
-      ['up', 'e'],
-      ['down', 'e'],
+      ['down', 'more'],
+      ['more', 'e'],
     ]);
-    const merged = [['s'], ['up', 'down'], ['e']];
-    expect(place(g, merged, true)).toEqual(place(g, merged, false));
+    const x = place(g, [['s'], ['up', 'down'], ['more'], ['e']], true);
+    expect(x.down).toBe(x.s);
+    expect(x.more).toBe(x.s);
+    expect(x.e).toBe(x.s);
+    expect(x.down - x.up).toBe(120);
+  });
+
+  it('stands two ways side by side, each under its own gateway', () => {
+    // The left gateway ends, the right one goes on to a task or fails.
+    const g = mkGraph({ left: 50, right: 50, end: 36, task: 100, error: 36, next: 50 }, [
+      ['left', 'end'],
+      ['right', 'error'],
+      ['right', 'task'],
+      ['task', 'next'],
+    ]);
+    const x = place(g, [['left', 'right'], ['end', 'task', 'error'], ['next']], true);
+    expect(x.end).toBe(x.left);
+    expect(x.task).toBe(x.right);
+    expect(x.next).toBe(x.right);
+    expect(x.error - x.task).toBe(88);
   });
 });

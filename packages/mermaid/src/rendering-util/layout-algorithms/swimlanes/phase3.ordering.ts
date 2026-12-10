@@ -261,6 +261,17 @@ export function orderLayers(
   const topLaneOf = createTopLaneResolver(gWithDummies);
   const laneOrder = resolveTopLaneOrder(gWithDummies, opts?.laneOrder);
 
+  // A sweep can end on an order with more crossings than one it went through, so the best is kept.
+  let best = layers.map((l) => [...l]);
+  let fewest = Number.POSITIVE_INFINITY;
+  const keepIfNoWorse = () => {
+    const crossings = totalCrossings(layers, edges);
+    if (crossings <= fewest) {
+      fewest = crossings;
+      best = layers.map((l) => [...l]);
+    }
+  };
+
   // Perform top-down / bottom-up sweeps
   for (let s = 0; s < 3; s++) {
     // Top-down: reorder layer i based on neighbors in layer i-1
@@ -268,12 +279,15 @@ export function orderLayers(
       layers[i] = reorderLayer(layers[i - 1], layers[i], edges, 'down', topLaneOf, laneOrder);
       layers[i] = transposeImprove(layers[i - 1], layers[i], edges, layers[i + 1], topLaneOf);
     }
+    keepIfNoWorse();
     // Bottom-up: reorder layer i based on neighbors in layer i+1
     for (let i = layers.length - 2; i >= 0; i--) {
       layers[i] = reorderLayer(layers[i + 1], layers[i], edges, 'up', topLaneOf, laneOrder);
-      layers[i] = transposeImprove(layers[i + 1], layers[i], edges, layers[i - 1], topLaneOf);
+      // The flows run from the layer above to the one below, whichever way the sweep goes.
+      layers[i] = transposeImprove(layers[i - 1] ?? [], layers[i], edges, layers[i + 1], topLaneOf);
     }
+    keepIfNoWorse();
   }
 
-  return { layers };
+  return { layers: best };
 }

@@ -387,11 +387,13 @@ export function measure(flowEnds) {
     }
     return out;
   };
+  const crossed = new Set();
   for (let a = 0; a < flows.length; a++) {
     for (let b = a + 1; b < flows.length; b++) {
       let lastHit = -10;
       for (const [i, segment] of segments[a].entries()) {
         if (around(grids[b], segment[0]).some((s) => cross(segment, s))) {
+          crossed.add(`${a},${b}`);
           if (i - lastHit > 3) {
             add('crossing', `${flows[a].id} x ${flows[b].id}`, { flows: [flows[a], flows[b]] });
           }
@@ -404,37 +406,44 @@ export function measure(flowEnds) {
   // reader pairs their ends, they read what was written. Any other two join elements that have
   // nothing to do with each other.
   const TRACK = 3;
+  // Two flows that cross and also run this close beside each other, for this long, are easily
+  // followed into each other: the crossing is hidden in what looks like one line.
+  const BESIDE = 8;
+  const TANGLE = 24;
+  const longestRun = (a, b, near) => {
+    let run = 0;
+    let longest = 0;
+    for (const p of flows[b].pts) {
+      const hit = around(grids[a], p).some(
+        ([q]) => Math.abs(q.x - p.x) < near && Math.abs(q.y - p.y) < near
+      );
+      run = hit ? run + 1 : 0;
+      longest = Math.max(longest, run);
+    }
+    return longest * 2;
+  };
   for (let a = 0; a < flows.length; a++) {
     for (let b = a + 1; b < flows.length; b++) {
       const A = flows[a];
       const B = flows[b];
-      let run = [];
-      let longest = [];
-      for (const p of B.pts) {
-        const hit = around(grids[a], p).some(
-          ([q]) => Math.abs(q.x - p.x) < TRACK && Math.abs(q.y - p.y) < TRACK
-        );
-        if (hit) {
-          run.push(p);
-          if (run.length > longest.length) {
-            longest = run;
-          }
-        } else {
-          run = [];
-        }
-      }
-      if (longest.length * 2 <= 6 + 4) {
-        continue;
-      }
       const ends = [declaredOf(A), declaredOf(B)];
       const same = (side) =>
         ends[0] && ends[1] && ends[0][side].some((id) => ends[1][side].includes(id));
       const trunk = same('from') || same('to');
-      add(
-        trunk ? 'sharedTrunk' : 'lineOnLine',
-        `${A.id} and ${B.id} share ${longest.length * 2}px`,
-        { flows: [A, B] }
-      );
+      const shared = longestRun(a, b, TRACK);
+      if (shared <= 6 + 4) {
+        // A plain crossing is within reach for about twice that distance.
+        const beside = crossed.has(`${a},${b}`) && !trunk ? longestRun(a, b, BESIDE) : 0;
+        if (beside > 2 * BESIDE + TANGLE) {
+          add('tangled', `${A.id} and ${B.id} cross and run ${beside}px side by side`, {
+            flows: [A, B],
+          });
+        }
+        continue;
+      }
+      add(trunk ? 'sharedTrunk' : 'lineOnLine', `${A.id} and ${B.id} share ${shared}px`, {
+        flows: [A, B],
+      });
     }
   }
   for (let a = 0; a < texts.length; a++) {
@@ -616,6 +625,7 @@ export const KINDS = [
   'endOff',
   'lineThroughText',
   'lineOnLine',
+  'tangled',
   'sharedTrunk',
   'textOnText',
   'textOnShape',
@@ -639,6 +649,7 @@ export const MISLEADING = [
   'lineThroughOwnEnd',
   'endOff',
   'lineOnLine',
+  'tangled',
   'shapeOnShape',
 ];
 

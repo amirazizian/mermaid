@@ -144,7 +144,7 @@ function hugsAShape(points: Point[], ends: RectBounds[], shapes: RectBounds[]): 
 }
 
 /** How many times a route crosses the other routes, at a right angle. */
-function crossingsOf(points: Point[], others: Point[][]): number {
+export function crossingsOf(points: Point[], others: Point[][]): number {
   let count = 0;
   for (let i = 0; i < points.length - 1; i++) {
     for (const other of others) {
