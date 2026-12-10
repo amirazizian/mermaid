@@ -1,0 +1,24 @@
+bpmn-beta LR
+  lane lane1 "T"
+    xor n3 "c"
+    or n4 "r"
+    task n5 "R"
+    task n6 "C"
+    task n7 "C"
+    xor n11 "C"
+    data n15 "r"
+  lane lane2 "T"
+    end n14 "C"
+  lane lane3 "T"
+    task n12 "Calculate customer data"
+    xor n13
+  n6 --> n7
+  n4 --> n6
+  n11 --> n12
+  n12 --> n4
+  n3 --> n4
+  n11 --> n13
+  n3 --> n13
+  n13 --> n14
+  n5 --> n11
+  n7 --> n11

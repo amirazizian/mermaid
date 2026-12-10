@@ -1,0 +1,11 @@
+bpmn-beta LR
+  pool pool-3 "S"
+    lane lane-4 "S"
+      task t1 "R"
+      task x10 "A"
+      task t2 "C"
+      end e1 "O"
+  t1 --> t2
+  t2 --> e1
+  t1 --> x10
+  x10 --> t2

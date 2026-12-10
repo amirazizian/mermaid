@@ -1,0 +1,25 @@
+bpmn-beta LR
+  pool company "C"
+    lane lane1 "T"
+      task n15 "C"
+      task n17 "C"
+    lane lane2 "T"
+      task n6 "A"
+      and n7 "F"
+      xor n8 "p"
+      subprocess n9 "C"
+        start n10 "B"
+        task n11 "A"
+  pool partner1 "P"
+  pool partner2 "P"
+  n10 --> n11
+  n8 f2@--> n9
+  f2@{ label: "yes" }
+  n8 f3@--> n15
+  f3@{ label: "no" }
+  n7 --> n8
+  n7 --> n17
+  n6 --> n7
+  n17 -.-> partner1
+  n6 -.-> partner1
+  n15 -.-> partner2

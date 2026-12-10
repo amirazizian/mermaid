@@ -118,6 +118,9 @@ still shows it, in `bpmn-fuzz-out/`. The same `--seed` and `--count` draw the sa
 `bpmn:triage` does the same for real diagrams and takes every text out of them. All three share
 `scripts/bpmn-lab/`; what counts as misleading is `MISLEADING` in its `measure.mjs`.
 
+The cases found so far and fixed are in `scripts/bpmn-lab/cases/`. After a change to the layout,
+`pnpm bpmn:check --strict scripts/bpmn-lab/cases/*.mmd` must still pass; add a case with each fix.
+
 ## Syntax reference
 
 - `packages/mermaid/src/docs/syntax/bpmn.md` — the tour.

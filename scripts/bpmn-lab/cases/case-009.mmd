@@ -1,0 +1,13 @@
+bpmn-beta LR
+  pool shop "S"
+    lane lane-1 "O"
+      xor g1 "P"
+      task card "C"
+      task invoice "Send invoice with a much longer name than before"
+  pool bank "B"
+  g1 f1@--> card
+  f1@{ label: "card" }
+  g1 f2@--> invoice
+  f2@{ default: true }
+  card f3@-.-> bank
+  f3@{ label: "Charge", message: initiating }

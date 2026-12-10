@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import { cropEdgeEndsToShapes } from '../direction/endpointClip.js';
+import { repairMisleadingRoutes } from '../direction/routeRepair.js';
+import { segmentEntersRect, sharedLength } from '../direction/vertexPorts.js';
+
+interface Point {
+  x: number;
+  y: number;
+}
+interface TestEdge {
+  id: string;
+  start: string;
+  end: string;
+  points: Point[];
+}
+
+const task = (id: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
+  id,
+  x,
+  y,
+  width: 100,
+  height: 80,
+  metadata: { endpointProfile: 'flat' },
+  ...extra,
+});
+
+const pointed = (id: string, x: number, y: number, size: number, metadata = {}) => ({
+  id,
+  x,
+  y,
+  width: size,
+  height: size,
+  metadata: {
+    endpointProfile: 'vertex',
+    drawnExtent: { width: size, height: size },
+    ...metadata,
+  },
+});
+
+const nodes = (...list: { id: string }[]) => new Map<string, any>(list.map((n) => [n.id, n]));
+
+const rectOf = (n: { x: number; y: number; width: number; height: number }) => ({
+  left: n.x - n.width / 2,
+  right: n.x + n.width / 2,
+  top: n.y - n.height / 2,
+  bottom: n.y + n.height / 2,
+});
+
+const enters = (points: Point[], node: Parameters<typeof rectOf>[0]) =>
+  points.some((p, i) => i > 0 && segmentEntersRect(points[i - 1], p, rectOf(node), 2));
+
+const shared = (a: Point[], b: Point[]) => {
+  let sum = 0;
+  for (let i = 1; i < a.length; i++) {
+    for (let j = 1; j < b.length; j++) {
+      sum += sharedLength(a[i - 1], a[i], b[j - 1], b[j]);
+    }
+  }
+  return sum;
+};
+
+const path = (...xy: [number, number][]): Point[] => xy.map(([x, y]) => ({ x, y }));
+
+const distanceToBorder = (p: Point, node: Parameters<typeof rectOf>[0]) => {
+  const r = rectOf(node);
+  return Math.min(
+    ...[p.x - r.left, p.x - r.right].map((d) =>
+      p.y >= r.top && p.y <= r.bottom ? Math.abs(d) : 1e9
+    ),
+    ...[p.y - r.top, p.y - r.bottom].map((d) =>
+      p.x >= r.left && p.x <= r.right ? Math.abs(d) : 1e9
+    )
+  );
+};
+
+describe('repairMisleadingRoutes', () => {
+  it('takes a flow out from behind a task it has nothing to do with', () => {
+    const [a, b, c] = [task('a', 0, 0), task('b', 200, 0), task('c', 400, 0)];
+    const flow: TestEdge = { id: 'f', start: 'a', end: 'c', points: path([50, 0], [350, 0]) };
+    repairMisleadingRoutes([flow], nodes(a, b, c));
+    expect(enters(flow.points, b)).toBe(false);
+    expect(distanceToBorder(flow.points[0], a)).toBeLessThan(1);
+    expect(distanceToBorder(flow.points[flow.points.length - 1], c)).toBeLessThan(1);
+  });
+
+  it('gives a task and a gateway that flow back to each other a line each', () => {
+    const [a, g] = [task('a', 0, 0), pointed('g', 175, 0, 50)];
+    const out: TestEdge = {
+      id: 'f',
+      start: 'a',
+      end: 'g',
+      points: path([50, 0], [74, 0], [74, -37], [175, -37], [175, -25]),
+    };
+    const back: TestEdge = { id: 'b', start: 'g', end: 'a', points: path([150, 0], [50, 0]) };
+    repairMisleadingRoutes([out, back], nodes(a, g));
+    expect(shared(out.points, back.points)).toBeLessThan(8);
+  });
+
+  it('leaves a route that does not mislead exactly as it is', () => {
+    const [a, b, c] = [task('a', 0, 0), task('b', 200, 0), task('c', 400, 0)];
+    const straight: TestEdge = { id: 'f', start: 'a', end: 'b', points: path([50, 0], [150, 0]) };
+    // It detours and turns often, which is for the pass before this one to judge.
+    const winding: TestEdge = {
+      id: 'g',
+      start: 'b',
+      end: 'c',
+      points: path([200, -40], [200, -90], [300, -90], [300, -70], [400, -70], [400, -40]),
+    };
+    const before = structuredClone([straight, winding]);
+    repairMisleadingRoutes([straight, winding], nodes(a, b, c));
+    expect([straight, winding]).toEqual(before);
+  });
+
+  it('lets two flows to one target share a track', () => {
+    const [a, b, c] = [task('a', 0, 0), task('b', 0, 200), task('c', 300, 100)];
+    const first: TestEdge = {
+      id: 'f',
+      start: 'a',
+      end: 'c',
+      points: path([50, 0], [150, 0], [150, 100], [250, 100]),
+    };
+    const second: TestEdge = {
+      id: 'g',
+      start: 'b',
+      end: 'c',
+      points: path([50, 200], [150, 200], [150, 100], [250, 100]),
+    };
+    const before = structuredClone([first, second]);
+    repairMisleadingRoutes([first, second], nodes(a, b, c));
+    expect([first, second]).toEqual(before);
+  });
+
+  it('draws the flow of a boundary event back to its own task outside the task', () => {
+    const host = task('t', 0, 0);
+    const timer = pointed('b', 20, 40, 36, {});
+    const flow: TestEdge = { id: 'f', start: 'b', end: 't', points: path([20, 22], [20, 40]) };
+    repairMisleadingRoutes([flow], nodes(host, timer));
+    expect(enters(flow.points, host)).toBe(false);
+    expect(Math.max(...flow.points.map((p) => p.y))).toBeGreaterThan(60);
+  });
+
+  it('takes a message to a participant past the tasks and participants in between', () => {
+    const band = (id: string, y: number, role: string, parentId?: string) => ({
+      id,
+      x: 150,
+      y,
+      width: 400,
+      height: 120,
+      isGroup: true,
+      metadata: { swimlaneRole: role },
+      ...(parentId ? { parentId } : {}),
+    });
+    const sender = task('a', 100, 0, { parentId: 'shop' });
+    const below = task('b', 100, 130, { parentId: 'shop' });
+    const shop = { ...band('shop', 65, 'pool'), height: 250 };
+    const bank = band('bank', 300, 'pool');
+    const message: TestEdge = {
+      id: 'm',
+      start: 'a',
+      end: 'bank',
+      points: path([100, 40], [100, 240]),
+    };
+    repairMisleadingRoutes([message], nodes(shop, sender, below, bank));
+    expect(enters(message.points, below)).toBe(false);
+    expect(distanceToBorder(message.points[message.points.length - 1], bank)).toBeLessThan(1);
+  });
+
+  it('leaves edges between nodes that declare no endpoint profile alone', () => {
+    const plain = (id: string, x: number) => ({ id, x, y: 0, width: 100, height: 80 });
+    const flow: TestEdge = { id: 'f', start: 'a', end: 'c', points: path([50, 0], [350, 0]) };
+    repairMisleadingRoutes([flow], nodes(plain('a', 0), plain('b', 200), plain('c', 400)));
+    expect(flow.points).toEqual(path([50, 0], [350, 0]));
+  });
+});
+
+describe('cropEdgeEndsToShapes', () => {
+  it('carries a route that only touches the side of the layout box on to the drawn shape', () => {
+    // The box reserves 152px for a shape drawn 100px wide, and the route comes up along its side.
+    const target = task('b', 212, 0, {
+      width: 152,
+      metadata: { endpointProfile: 'flat', drawnExtent: { width: 100, height: 80 } },
+    });
+    const flow: TestEdge = {
+      id: 'f',
+      start: 'a',
+      end: 'b',
+      points: path([50, 188], [136, 188], [136, 0]),
+    };
+    cropEdgeEndsToShapes([flow], nodes(task('a', 0, 188), target));
+    expect(flow.points[flow.points.length - 1]).toEqual({ x: 162, y: 0 });
+  });
+});

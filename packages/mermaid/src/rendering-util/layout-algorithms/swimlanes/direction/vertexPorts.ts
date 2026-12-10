@@ -252,8 +252,8 @@ function strictlyCross(a1: Point, b1: Point, a2: Point, b2: Point): boolean {
   );
 }
 
-function sharedLength(a1: Point, b1: Point, a2: Point, b2: Point): number {
-  const near = 3;
+/** How long two segments run along one track, or closer than `near` beside each other. */
+export function sharedLength(a1: Point, b1: Point, a2: Point, b2: Point, near = 3): number {
   if (Math.abs(a1.y - b1.y) < EPS && Math.abs(a2.y - b2.y) < EPS && Math.abs(a1.y - a2.y) < near) {
     return Math.max(
       0,

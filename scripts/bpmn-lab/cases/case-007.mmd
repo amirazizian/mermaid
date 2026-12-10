@@ -1,0 +1,11 @@
+bpmn-beta LR
+  pool company "C"
+    lane lane1 "T"
+      task n5 "C"
+    lane lane2 "T"
+      task n8 "A"
+      task n9 "S"
+  pool partner1 "P"
+  pool partner2 "P"
+  n8 --> n9
+  partner2 -.-> n5

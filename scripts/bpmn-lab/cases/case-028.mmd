@@ -1,0 +1,16 @@
+bpmn-beta TB
+  lane lane1 "T"
+    task n10 "R"
+      boundary error n11 "F"
+    task n12 "C"
+    task n19 "R"
+  lane lane2 "T"
+    task n3 "C"
+    or n8 "c"
+    task n15 "A"
+  pool partner2 "P"
+  n11 --> n12
+  n8 --> n10
+  n3 --> n19
+  n15 -.-> partner2
+  partner2 -.-> n19

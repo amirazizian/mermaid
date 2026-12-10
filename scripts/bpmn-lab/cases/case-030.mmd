@@ -1,0 +1,40 @@
+bpmn-beta LR
+  pool company "C"
+    lane lane1 "T"
+      xor n11 "r"
+      task n12 "S"
+      task n13 "S"
+      xor n16
+      task n19 "R"
+    lane lane2 "T"
+      and n2 "F"
+      task n3 "A"
+      task n4 "C"
+      and n6 "F"
+      task n7 "R"
+      task n8 "S"
+      task n9 "A"
+      task n17 "C"
+      and n18
+      task n20 "A"
+        boundary message n21 "F"
+      and n22
+  n2 --> n3
+  n6 --> n7
+  n8 --> n9
+  n6 --> n8
+  n11 --> n12
+  n11 --> n13
+  n12 --> n16
+  n16 --> n18
+  n17 --> n18
+  n2 --> n4
+  n2 --> n20
+  n3 --> n22
+  n18 --> n22
+  n19 --> n22
+  n20 --> n22
+  n21 --> n19
+  n4 --> n6
+  n4 --> n17
+  n9 --> n11

@@ -41,7 +41,7 @@ import {
 /** How far grid lines keep off shapes and texts. */
 const CLEARANCE = 16;
 /** How far a new route runs out of a port before it turns. */
-const PORT_STUB = 24;
+export const PORT_STUB = 24;
 /** What running along a shape's side costs, per pixel, on top of the run's length. */
 const HUG_FACTOR = 1;
 /** Closer than this to a side of the edge's own end, a route runs along it. */
@@ -76,10 +76,12 @@ const LONG_FACE = 160;
 /** Above this many grid lines on either axis, an edge is left as it is. */
 const MAX_LINES = 160;
 
-interface Port {
+export interface Port {
   point: Point;
   /** Unit vector pointing out of the node. */
   out: Point;
+  /** What using this port costs, for one that is used only when the better ones are taken. */
+  cost?: number;
 }
 
 const NORMALS: Record<(typeof VERTEX_SIDES)[number], Point> = {
@@ -89,7 +91,7 @@ const NORMALS: Record<(typeof VERTEX_SIDES)[number], Point> = {
   right: { x: 1, y: 0 },
 };
 
-function portsOf(node: any, rect: RectBounds): Port[] {
+export function portsOf(node: any, rect: RectBounds): Port[] {
   if (meetsAtVertices(node)) {
     return VERTEX_SIDES.flatMap((side) => {
       const point = vertexOf(node, side);
@@ -238,10 +240,23 @@ function costOfRoute(points: Point[], measure: Measure): number {
   return cost + CROSSING_EXTRA * crossingsOf(points, measure.others);
 }
 
-interface OtherSegment {
+/** The upright and level segments of routes. */
+export const segmentsOf = (routes: Point[][]): OtherSegment[] =>
+  routes.flatMap((points) =>
+    points.slice(1).flatMap((b, k) => {
+      const a = points[k];
+      const horizontal = Math.abs(a.y - b.y) < 1e-6;
+      const vertical = Math.abs(a.x - b.x) < 1e-6;
+      return horizontal !== vertical ? [{ a, b, horizontal }] : [];
+    })
+  );
+
+export interface OtherSegment {
   a: Point;
   b: Point;
   horizontal: boolean;
+  /** What sharing its track costs, as a share of what that usually costs. */
+  weight?: number;
 }
 
 /**
@@ -261,7 +276,7 @@ function stepConflict(a: Point, b: Point, others: OtherSegment[]): number {
         const olo = horizontal ? Math.min(o.a.x, o.b.x) : Math.min(o.a.y, o.b.y);
         const ohi = horizontal ? Math.max(o.a.x, o.b.x) : Math.max(o.a.y, o.b.y);
         const shared = Math.max(0, Math.min(hi, ohi) - Math.max(lo, olo));
-        cost += (gap < 3 ? SHARED_TRACK_COST : CLOSE_TRACK_COST) * shared;
+        cost += (o.weight ?? 1) * (gap < 3 ? SHARED_TRACK_COST : CLOSE_TRACK_COST) * shared;
       }
       continue;
     }
@@ -348,23 +363,60 @@ function uniqueSorted(values: number[]): number[] {
   return out;
 }
 
+/**
+ * Leaves out lines that lie close to the one before them, closer ones first, until no more than
+ * MAX_LINES are left. The lines in `kept`, which a route cannot do without, always stay.
+ */
+function thinned(lines: number[], kept: Set<number>): number[] {
+  const isKept = (v: number) => [...kept].some((k) => Math.abs(k - v) < 0.5);
+  let out = lines;
+  for (let gap = 2; out.length > MAX_LINES && gap <= 64; gap *= 1.5) {
+    let last = Number.NEGATIVE_INFINITY;
+    out = lines.filter((v) => {
+      if (v - last < gap && !isKept(v)) {
+        return false;
+      }
+      last = v;
+      return true;
+    });
+  }
+  return out;
+}
+
 /** The best route on the grid from a port of `src` to a port of `dst`, or none. */
-function searchRoute(
+export function searchRoute(
   srcPorts: Port[],
   dstPorts: Port[],
   region: RectBounds,
   /** The shapes in the way, the edge's own two ends first. */
   blockers: RectBounds[],
   texts: RectBounds[],
-  others: OtherSegment[]
+  others: OtherSegment[],
+  {
+    xs: moreXs = [],
+    ys: moreYs = [],
+    ownHug = 0,
+    portStub = PORT_STUB,
+    thinOut = false,
+  }: {
+    /** More grid lines, such as ones beside the tracks of other routes. */
+    xs?: number[];
+    ys?: number[];
+    /** What running on or right beside a side of the edge's own ends costs, per pixel. */
+    ownHug?: number;
+    /** How far a route runs out of a port before it turns. */
+    portStub?: number;
+    /** Leaves lines out where there are too many to search, rather than not searching. */
+    thinOut?: boolean;
+  } = {}
 ): Point[] | undefined {
   const ownEnds = 2;
   const stub = (port: Port): Point => ({
-    x: port.point.x + port.out.x * PORT_STUB,
-    y: port.point.y + port.out.y * PORT_STUB,
+    x: port.point.x + port.out.x * portStub,
+    y: port.point.y + port.out.y * portStub,
   });
-  const xsRaw = [region.left, region.right];
-  const ysRaw = [region.top, region.bottom];
+  const xsRaw = [region.left, region.right, ...moreXs];
+  const ysRaw = [region.top, region.bottom, ...moreYs];
   for (const r of [...blockers, ...texts]) {
     xsRaw.push(r.left - CLEARANCE, r.right + CLEARANCE);
     ysRaw.push(r.top - CLEARANCE, r.bottom + CLEARANCE);
@@ -380,6 +432,11 @@ function searchRoute(
   // Lines halfway between neighbouring lines, for a corridor's middle.
   xs = uniqueSorted([...xs, ...xs.slice(1).map((x, i) => (x + xs[i]) / 2)]);
   ys = uniqueSorted([...ys, ...ys.slice(1).map((y, i) => (y + ys[i]) / 2)]);
+  if (thinOut) {
+    const ends = [...srcPorts, ...dstPorts].flatMap((port) => [port.point, stub(port)]);
+    xs = thinned(xs, new Set(ends.map((p) => p.x)));
+    ys = thinned(ys, new Set(ends.map((p) => p.y)));
+  }
   if (xs.length > MAX_LINES || ys.length > MAX_LINES) {
     return undefined;
   }
@@ -414,6 +471,10 @@ function searchRoute(
     )
       ? HUG_FACTOR * (Math.abs(a.x - b.x) + Math.abs(a.y - b.y))
       : 0;
+  const ownHugCost = (a: Point, b: Point) =>
+    ownHug > 0 && blockers.slice(0, ownEnds).some((r) => segmentHugsRect(a, b, r, OWN_HUG_GAP))
+      ? ownHug * (Math.abs(a.x - b.x) + Math.abs(a.y - b.y))
+      : 0;
   const dirIndex = (d: Point) => DIRS.findIndex((u) => u.x === d.x && u.y === d.y);
 
   const starts = new Map<number, Port>();
@@ -425,7 +486,12 @@ function searchRoute(
       continue;
     }
     const state = stateOf(i, j, dirIndex(port.out));
-    const cost = PORT_STUB + stepConflict(port.point, s, others) + textCost(port.point, s);
+    const cost =
+      (port.cost ?? 0) +
+      portStub +
+      stepConflict(port.point, s, others) +
+      textCost(port.point, s) +
+      ownHugCost(port.point, s);
     if (cost < best[state]) {
       best[state] = cost;
       starts.set(state, port);
@@ -465,9 +531,11 @@ function searchRoute(
         const total =
           key +
           turn +
-          PORT_STUB +
+          (goal.cost ?? 0) +
+          portStub +
           stepConflict(here, goal.point, others) +
-          textCost(here, goal.point);
+          textCost(here, goal.point) +
+          ownHugCost(here, goal.point);
         if (!bestGoal || total < bestGoal.cost) {
           bestGoal = { cost: total, state, port: goal };
         }
@@ -493,7 +561,8 @@ function searchRoute(
         (nd === d ? 0 : BEND_COST) +
         stepConflict(here, there, others) +
         textCost(here, there) +
-        hugCost(here, there);
+        hugCost(here, there) +
+        ownHugCost(here, there);
       const next = stateOf(ni, nj, nd);
       if (key + step < best[next] - 1e-9) {
         best[next] = key + step;
@@ -522,10 +591,14 @@ function searchRoute(
 }
 
 /** How far inside the group holding both its ends a new route keeps. */
-const GROUP_INSET = 8;
+export const GROUP_INSET = 8;
 
 /** The box of the innermost group that holds both nodes, if they share one. */
-function commonGroupBox(a: any, b: any, nodeByIdMap: Map<string, any>): RectBounds | undefined {
+export function commonGroupBox(
+  a: any,
+  b: any,
+  nodeByIdMap: Map<string, any>
+): RectBounds | undefined {
   const ancestors = (node: any) => {
     const out: any[] = [];
     const seen = new Set<string>();
@@ -620,14 +693,7 @@ export function rerouteDetouredEdges(edges: unknown[], nodeByIdMap: Map<string, 
     const texts = obstacles
       .filter((o) => !exempt.has(o.id) && o.text && overlapsRegion(o.text))
       .map((o) => o.text!);
-    const otherSegments: OtherSegment[] = others.flatMap((points) =>
-      points.slice(1).flatMap((b, k) => {
-        const a = points[k];
-        const horizontal = Math.abs(a.y - b.y) < 1e-6;
-        const vertical = Math.abs(a.x - b.x) < 1e-6;
-        return horizontal !== vertical ? [{ a, b, horizontal }] : [];
-      })
-    );
+    const otherSegments = segmentsOf(others);
     const route = searchRoute(
       portsOf(src, srcRect),
       portsOf(dst, dstRect),

@@ -1,0 +1,17 @@
+bpmn-beta LR
+  task n3 "S"
+  task n4 "C"
+  xor n5 "C"
+  task n6 "R"
+  task n7 "R"
+  task n10 "A"
+  xor n12
+  end n13 "C"
+  n3 --> n4
+  n4 --> n5
+  n5 f3@--> n6
+  f3@{ label: "no" }
+  n6 --> n3
+  n5 --> n7
+  n10 --> n12
+  n12 --> n13

@@ -1,0 +1,48 @@
+bpmn-beta LR
+  and n2 "F"
+  xor n3 "c"
+  receive task n4 "Check documents against the offer rules"
+  xor n5 "r"
+  task n6 "Assess customer data"
+  task n7 "Archive invoice"
+  xor n13
+  rule task n14 "Archive policy"
+    boundary error n15 "F"
+  xor n16 "r"
+  task n17 "Check documents"
+  user task n18 "A"
+  send task n19 "S"
+  task n23 "Approve payment"
+    boundary error n24 "F"
+  task n25 "Request claim against the offer rules"
+  end n26 "S"
+  xor n27
+  xor n28
+  script task n31 "R"
+  and n32
+  end n35 "H"
+  n6 --> n7
+  n5 --> n6
+  n7 --> n13
+  n5 --> n13
+  n4 --> n5
+  n3 --> n4
+  n3 --> n14
+  n17 --> n18
+  n16 --> n17
+  n16 --> n19
+  n24 --> n25
+  n16 --> n23
+  n23 --> n26
+  n18 --> n27
+  n19 --> n27
+  n3 --> n16
+  n13 --> n28
+  n14 --> n28
+  n27 --> n28
+  n3 --> n28
+  n2 --> n31
+  n28 --> n32
+  n31 --> n32
+  n15 --> n35
+  n25 --> n18

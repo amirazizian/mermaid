@@ -30,6 +30,7 @@ import {
 } from './direction/materializedGeometry.js';
 import { simplifyDetouredEdges } from './direction/detourSimplification.js';
 import { rerouteDetouredEdges } from './direction/detourRerouting.js';
+import { repairMisleadingRoutes } from './direction/routeRepair.js';
 import { anchorLabelsToPolyline } from './direction/labelAnchoring.js';
 import { straightenCollinearSiblingDetours } from './direction/siblingSharedFaceRouting.js';
 import { nudgeSharedInteriorSubpaths } from './direction/sharedTrackNudging.js';
@@ -217,6 +218,8 @@ export function postProcessSwimlaneLayout(layout: LayoutData, direction?: string
   rerouteDetouredEdges(edges, nodeByIdMap);
   meetDiamondsAtTheirVertex(edges, nodeByIdMap);
   approachBordersSquarely(edges, nodeByIdMap);
+  // Last, so that no pass after it can bring back what it takes out.
+  repairMisleadingRoutes(edges, nodeByIdMap);
   anchorLabelsOfDeclaredShapes(edges, nodeByIdMap, contentNodes);
 
   // A lane that holds lanes is framed round them once every route is final.

@@ -15,3 +15,5 @@ upstream separately. One line each: commit, area, what was wrong.
 - `810ba1c4` swimlanes `direction/vertexPorts.ts`: a flow out of a node pinned on its host's border could start under the host, hidden by it; it now leaves from the node's outer side.
 - `a5e04cd3` swimlanes `direction/portSwap.ts`: `portSwapToLShape` could replace a route with an L whose turn sat on the face it leaves, so the line ran down the shape's side and was cropped to its corner.
 - `9a9f110d` swimlanes `attachedPlacement.ts`: nodes pinned on a host's border were placed in declaration order at a fixed spot; they are now placed by where their flows go, to avoid crossings.
+- (with `scripts/bpmn-lab/`) swimlanes `direction/endpointClip.ts`: a route that only touched the side of a layout box wider than its drawn shape ended in the free space between the two; it is now carried on to the shape.
+- (with `scripts/bpmn-lab/`) swimlanes `direction/routeRepair.ts`: the passes could leave a route behind a shape or on the track of an unrelated edge, and a message past a participant ignored the nodes in its way; a last pass routes such edges afresh and leaves the others as they are.

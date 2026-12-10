@@ -981,7 +981,21 @@ function cropTail(points: Point[], rect: RectBounds): Point[] {
       return [...points.slice(0, i + 1), contact];
     }
   }
-  return points;
+  return reachBorder(points, rect);
+}
+
+/**
+ * Carries a route whose last point lies beside `rect` on to its border. A node's layout box can be
+ * wider or taller than its drawn shape, and a route that only touches the side of that box ends
+ * in the free space between the two.
+ */
+function reachBorder(points: Point[], rect: RectBounds): Point[] {
+  const end = points[points.length - 1];
+  const x = Math.min(Math.max(end.x, rect.left), rect.right);
+  const y = Math.min(Math.max(end.y, rect.top), rect.bottom);
+  const beside = Math.abs(end.y - y) < EPS && Math.abs(end.x - x) > 1;
+  const aboveOrBelow = Math.abs(end.x - x) < EPS && Math.abs(end.y - y) > 1;
+  return beside || aboveOrBelow ? [...points, { x, y }] : points;
 }
 
 /**

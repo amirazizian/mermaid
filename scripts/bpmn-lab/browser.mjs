@@ -6,7 +6,7 @@ import { measure } from './measure.mjs';
 import { domIds, flowEnds } from './model.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const bundle = path.resolve(here, '../../packages/mermaid/dist/mermaid.min.js');
+const BUILT = path.resolve(here, '../../packages/mermaid/dist/mermaid.min.js');
 
 async function launch(chromium) {
   let reason;
@@ -29,9 +29,10 @@ async function launch(chromium) {
 
 /**
  * Opens `size` pages. A diagram is drawn at its natural size, however wide: scaled down to fit,
- * the distances the checks are made in would mean less the larger the diagram is.
+ * the distances the checks are made in would mean less the larger the diagram is. `bundle` is the
+ * mermaid to draw with, to compare one build with another.
  */
-export async function openLab(size = 1, { timeout = 60_000 } = {}) {
+export async function openLab(size = 1, { timeout = 60_000, bundle = BUILT } = {}) {
   if (!existsSync(bundle)) {
     throw new Error(`${bundle} is missing; run "pnpm build:mermaid" first`);
   }

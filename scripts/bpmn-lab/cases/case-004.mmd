@@ -1,0 +1,13 @@
+bpmn-beta LR
+  pool buyer "B"
+    lane lane-1 "P"
+      data d1 "O"
+      task t1 "P"
+      task x10 "A"
+      data d2 "O"
+      xor g1 "U"
+  t1 --> g1
+  d1 ..> t1
+  t1 ..> d2
+  t1 --> x10
+  x10 --> g1

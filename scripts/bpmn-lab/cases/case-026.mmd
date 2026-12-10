@@ -1,0 +1,13 @@
+bpmn-beta TB
+  pool company "C"
+    lane lane1 "T"
+      task n11 "A"
+      event-gateway n12 "Wait"
+      task n13 "A"
+      intermediate timer n15 "5 days"
+    lane lane2 "T"
+      task n8 "R"
+  n12 --> n15
+  n15 --> n13
+  n11 --> n13
+  n8 --> n12

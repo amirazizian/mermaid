@@ -1,0 +1,15 @@
+bpmn-beta LR
+  lane lane1 "T"
+    task n15 "C"
+    task n16 "A"
+    xor n17
+    xor n18
+  lane lane3 "T"
+    task n12 "R"
+  lane lane4 "T"
+    task n13 "S"
+  n12 --> n17
+  n13 --> n17
+  n15 --> n17
+  n16 --> n17
+  n17 --> n18
