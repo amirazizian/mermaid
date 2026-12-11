@@ -93,6 +93,40 @@ describe('placeLabelsLast', () => {
     expect(layout.edges[1].points![0].y).toBeGreaterThan(12 + 10);
   });
 
+  it('writes a label beside its line where another runs too close and no strip parts them', () => {
+    // Two lines leave one gateway 12.5 px apart: a strip between them would take the gateway
+    // apart. The label goes right above its own line, away from the other.
+    const gateway = {
+      id: 'g',
+      x: -25,
+      y: 0,
+      width: 50,
+      height: 50,
+      isGroup: false,
+      metadata: { endpointProfile: 'vertex', drawnExtent: { width: 50, height: 50 } },
+    } as unknown as Node;
+    const name = label('name', 200, 0, 60, 44);
+    const edges = [
+      edge(
+        'own',
+        [
+          { x: 0, y: 0 },
+          { x: 400, y: 0 },
+        ],
+        'name'
+      ),
+      edge('beside', [
+        { x: 0, y: 12.5 },
+        { x: 400, y: 12.5 },
+      ]),
+    ];
+    const before = JSON.stringify(edges);
+    const { unplaced } = run([gateway, name], edges);
+    expect(unplaced.size).toBe(0);
+    expect([name.x, name.y]).toEqual([200, -25]);
+    expect(JSON.stringify(edges)).toBe(before);
+  });
+
   it('leaves everything as it was when no room helps', () => {
     const name = label('name', 200, 0);
     const edges = [

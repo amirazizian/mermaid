@@ -7,6 +7,7 @@ import {
   captionRoomWidth,
   faceCentreIntersect,
   GATEWAY_SIZE,
+  onDiamondOutline,
   ICON_SIZE,
   LABEL_GAP,
   fitWrappedLabel,
@@ -56,7 +57,10 @@ export async function bpmnGateway<T extends SVGGraphicsElement>(
   });
 
   node.intersect = function (point) {
-    return faceCentreIntersect(node, GATEWAY_SIZE, GATEWAY_SIZE, point);
+    // A line the layout ends on the outline, on a slanted side as at a vertex, stays where it is.
+    return onDiamondOutline(node, GATEWAY_SIZE, GATEWAY_SIZE, point)
+      ? { x: point.x, y: point.y }
+      : faceCentreIntersect(node, GATEWAY_SIZE, GATEWAY_SIZE, point);
   };
 
   return shapeSvg;

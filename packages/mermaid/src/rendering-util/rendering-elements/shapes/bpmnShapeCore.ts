@@ -269,6 +269,29 @@ export const ringIntersect = (node: Node, diameter: number, point: { x: number; 
   return { x: cx + Math.sign(dx || 1) * Math.sqrt(radius * radius - along * along), y: cy + along };
 };
 
+/** How far off a diamond's outline a point still lies on it. */
+const ON_OUTLINE = 0.5;
+
+/**
+ * Whether a point lies on the outline of a diamond of the given size round the node's centre, as
+ * a line's end the layout has placed on a slanted side does.
+ */
+export const onDiamondOutline = (
+  node: Node,
+  width: number,
+  height: number,
+  point: { x: number; y: number }
+) => {
+  const halfWidth = width / 2;
+  const halfHeight = height / 2;
+  const dx = Math.abs(point.x - (node.x ?? 0));
+  const dy = Math.abs(point.y - (node.y ?? 0));
+  const off =
+    ((dx / halfWidth + dy / halfHeight - 1) * halfWidth * halfHeight) /
+    Math.hypot(halfWidth, halfHeight);
+  return Math.abs(off) <= ON_OUTLINE;
+};
+
 export const faceCentreIntersect = (
   node: Node,
   width: number,

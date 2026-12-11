@@ -9,6 +9,8 @@
  * clean where they set it stays. Another takes the clean place on its line nearest to where it is.
  * Where the line has none, room is opened at a line it lies across: a strip that moves that line,
  * or the shape it lies on, away from the label. The room is taken out again when it does not help.
+ * A label that still has no place is written right beside its line, on the side that is clear:
+ * lines that leave one gateway run too close for a label on either, and no strip parts them.
  *
  * It runs after the captions are placed and before the notes, and keeps clear of the captions.
  */
@@ -35,6 +37,10 @@ const END_ROOM = 12;
 const BEND_ROOM = 3;
 /** How finely places along a line are tried. */
 const STEP = 4;
+/** How far off its line a label is written that has no place on it. */
+const BESIDE_GAP = 3;
+/** How far such a label keeps from another line: further than from its own, whose it is read as. */
+const BESIDE_ROOM = 6;
 /** Room kept round a label in the room made for it. */
 const ROOM_MARGIN = 16;
 /** How many strips are tried for one label, at the most. */
@@ -48,9 +54,16 @@ interface Labelled {
 const crossesBorder = (lane: RectBounds, rect: RectBounds) =>
   rectsOverlap(lane, rect) && !rectContainsRect(lane, rect);
 
-/** The places along a line where a label's middle may go, with how far along the line each is. */
-function placesAlong(points: Point[], w: number, h: number): (Point & { along: number })[] {
-  const places: (Point & { along: number })[] = [];
+/**
+ * The places along a line where a label's middle may go, with how far along the line each is and
+ * whether the line runs level there.
+ */
+function placesAlong(
+  points: Point[],
+  w: number,
+  h: number
+): (Point & { along: number; level: boolean })[] {
+  const places: (Point & { along: number; level: boolean })[] = [];
   const lengths = points.map((p, i) =>
     i ? Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) : 0
   );
@@ -62,14 +75,15 @@ function placesAlong(points: Point[], w: number, h: number): (Point & { along: n
     if (length < 0.5) {
       continue;
     }
-    const half = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? w / 2 : h / 2;
+    const level = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+    const half = level ? w / 2 : h / 2;
     for (let d = 0; d <= length; d += STEP) {
       const at = along + d;
       if (at < half + END_ROOM || total - at < half + END_ROOM) {
         continue;
       }
       const t = d / length;
-      places.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, along: at });
+      places.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, along: at, level });
     }
     along += length;
   }
@@ -121,9 +135,17 @@ export function placeLabelsLast(
   const lanesNow = () =>
     nodes.filter((n) => laneModel.isLane(n.id)).flatMap((n) => rectOfNodeBounds(n) ?? []);
 
-  /** Whether a label at `rect` lies on no other line, shape or text, and over no lane border. */
-  const isClean = ({ edge, label }: Labelled, rect: RectBounds, lanes: RectBounds[]) => {
-    const roomy = inflateRect(rect, ROOM);
+  /**
+   * Whether a label at `rect` lies on no other line, shape or text, and over no lane border,
+   * and keeps `room` from each.
+   */
+  const isClean = (
+    { edge, label }: Labelled,
+    rect: RectBounds,
+    lanes: RectBounds[],
+    room = ROOM
+  ) => {
+    const roomy = inflateRect(rect, room);
     for (const other of layout.edges ?? []) {
       if (other === edge || other.isLayoutOnly || !other.points) {
         continue;
@@ -184,6 +206,36 @@ export function placeLabelsLast(
       }
       if (isClean(item, rect, lanes)) {
         best = { x: p.x, y: p.y, cost };
+      }
+    }
+    return best;
+  };
+
+  /**
+   * The clean place right beside the label's own line nearest to where it is now: off the line
+   * by a small gap, on either side, where the line itself does not turn into it.
+   */
+  const searchBeside = (item: Labelled): Point | undefined => {
+    const { edge, label } = item;
+    const lanes = lanesNow();
+    const [w, h] = [label.width!, label.height!];
+    let best: (Point & { cost: number }) | undefined;
+    for (const p of placesAlong(edge.points, w, h)) {
+      for (const side of [-1, 1]) {
+        const at = p.level
+          ? { x: p.x, y: p.y + side * (h / 2 + BESIDE_GAP) }
+          : { x: p.x + side * (w / 2 + BESIDE_GAP), y: p.y };
+        const cost = Math.hypot(at.x - label.x!, at.y - label.y!);
+        if (best && cost >= best.cost) {
+          continue;
+        }
+        const rect = rectOf(label, at.x, at.y);
+        const ownLineIn = edge.points.some(
+          (q, i) => i > 0 && strokeEntersRect(edge.points[i - 1], q, rect)
+        );
+        if (!ownLineIn && isClean(item, rect, lanes, BESIDE_ROOM)) {
+          best = { ...at, cost };
+        }
       }
     }
     return best;
@@ -271,7 +323,7 @@ export function placeLabelsLast(
     if (isClean(item, rectOf(item.label), lanesNow())) {
       continue;
     }
-    const at = search(item) ?? (room ? makeRoomFor(item) : undefined);
+    const at = search(item) ?? (room ? makeRoomFor(item) : undefined) ?? searchBeside(item);
     if (at) {
       setAt(item.label, at);
     } else {

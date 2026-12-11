@@ -95,7 +95,13 @@ export interface VertexContext {
 }
 
 export interface VertexWay {
+  /** The side the way leaves towards, level or upright. */
   side: VertexSide;
+  /**
+   * The place on the outline the way meets the node at, where that is not the vertex of `side`:
+   * the middle of a slanted side, named by the vertices it joins, as `bottom-right`.
+   */
+  port?: string;
   /** The route from the vertex outward to the far end. */
   points: Point[];
   cost: number;
@@ -285,6 +291,127 @@ export function conflictCost(route: Point[], other: Point[]): number {
   return cost;
 }
 
+/** Two lines that cross and also run this close beside each other, this long, are followed into each other. */
+const TANGLE_BESIDE = 8;
+const TANGLE_LENGTH = 24;
+/**
+ * What a way costs that tangles with another route so: half of what crossing a shape does, as the
+ * last look at the routes counts the two (see `misleadingScore`). A way that tangles is then
+ * still taken before one through a shape, and is left to that last look to route afresh.
+ */
+const TANGLE_COST = SHAPE_COST / 2;
+
+/** The box between two segments along the stretch they run closer than `near` beside each other. */
+function besideBox(a1: Point, b1: Point, a2: Point, b2: Point, near: number): RectBounds {
+  const level = Math.abs(a1.y - b1.y) < EPS;
+  const [along, across] = level ? (['x', 'y'] as const) : (['y', 'x'] as const);
+  const from = Math.max(Math.min(a1[along], b1[along]), Math.min(a2[along], b2[along])) - near;
+  const to = Math.min(Math.max(a1[along], b1[along]), Math.max(a2[along], b2[along])) + near;
+  const low = Math.min(a1[across], a2[across]) - near;
+  const high = Math.max(a1[across], a2[across]) + near;
+  return level
+    ? { left: from, right: to, top: low, bottom: high }
+    : { left: low, right: high, top: from, bottom: to };
+}
+
+/** Two segments closer than this lie on one track. */
+const ON_TRACK = 3;
+
+/**
+ * Whether the stretch of a line from its point `i` lies on the track through `on`, and the line
+ * comes to it from one side of that track and leaves it to the other.
+ */
+function passesThrough(line: Point[], i: number, on: Point): boolean {
+  const [before, a, b, after] = [line[i - 1], line[i], line[i + 1], line[i + 2]];
+  if (!before || !after) {
+    return false;
+  }
+  const across = Math.abs(a.y - b.y) < EPS ? 'y' : 'x';
+  const [from, to] = [before[across] - on[across], after[across] - on[across]];
+  return (
+    Math.abs(a[across] - on[across]) < ON_TRACK &&
+    from * to < 0 &&
+    Math.min(Math.abs(from), Math.abs(to)) >= ON_TRACK
+  );
+}
+
+/**
+ * Whether a route passes from one side of another to its other side along a stretch the two
+ * share: a crossing that cannot be seen, however short the stretch is. The last look at the
+ * routes takes it for a tangle (see `misleadingScore`); where a vertex is chosen it costs what
+ * the shared stretch does, as most of a route is not the choice of the vertex.
+ */
+export function crossesAlongATrack(route: Point[], other: Point[]): boolean {
+  for (let i = 0; i < route.length - 1; i++) {
+    for (let j = 0; j < other.length - 1; j++) {
+      if (
+        sharedLength(route[i], route[i + 1], other[j], other[j + 1], ON_TRACK) > 0 &&
+        (passesThrough(route, i, other[j]) || passesThrough(other, j, route[i]))
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * What a route costs that runs close beside another and crosses it where that stretch ends: the
+ * crossing is hidden in what looks like one line, and a reader follows one line into the other.
+ * A crossing elsewhere along the two is plain to see, and costs what any crossing does.
+ */
+export function tangleCost(route: Point[], other: Point[]): number {
+  const crossings: Point[] = [];
+  const runs: { box: RectBounds; length: number }[] = [];
+  for (let i = 0; i < route.length - 1; i++) {
+    for (let j = 0; j < other.length - 1; j++) {
+      const [a, b, c, d] = [route[i], route[i + 1], other[j], other[j + 1]];
+      if (strictlyCross(a, b, c, d)) {
+        crossings.push(Math.abs(a.y - b.y) < EPS ? { x: c.x, y: a.y } : { x: a.x, y: c.y });
+        continue;
+      }
+      const length = sharedLength(a, b, c, d, TANGLE_BESIDE);
+      if (length > 0) {
+        runs.push({ box: besideBox(a, b, c, d, TANGLE_BESIDE), length });
+      }
+    }
+  }
+  if (!crossings.length) {
+    return 0;
+  }
+  let beside = 0;
+  for (const { box, length } of runs) {
+    if (
+      crossings.some((p) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom)
+    ) {
+      beside += length;
+    }
+  }
+  return beside > TANGLE_LENGTH ? TANGLE_COST : 0;
+}
+
+/** Two lines closer than this look like one, and may do so for this long, as where they cross. */
+const ONE_TRACK = 5;
+const ONE_TRACK_SLACK = 8;
+/** What two lines on one track cost that have no end in common, and the length at which twice that. */
+const ONE_TRACK_COST = SHAPE_COST / 2;
+const LONG_TRACK = 100;
+
+/**
+ * What two routes cost that run on one track and have no end in common, as a line that arrives
+ * at a node and one that leaves it: a reader takes the one for the other. Counted as the last
+ * look at the routes counts it, from half of what crossing a shape costs up to as much.
+ */
+export function oneTrackCost(route: Point[], other: Point[]): number {
+  let shared = 0;
+  for (let i = 0; i < route.length - 1; i++) {
+    for (let j = 0; j < other.length - 1; j++) {
+      shared += sharedLength(route[i], route[i + 1], other[j], other[j + 1], ONE_TRACK);
+    }
+  }
+  return shared > ONE_TRACK_SLACK ? ONE_TRACK_COST * (1 + Math.min(1, shared / LONG_TRACK)) : 0;
+}
+
 /** The cost of a way, against the shapes, texts and other routes round it. */
 export function costOfWay(
   points: Point[],
@@ -354,7 +481,7 @@ export function costOfWay(
     }
   }
   for (const other of others) {
-    cost += conflictCost(points, other);
+    cost += conflictCost(points, other) + tangleCost(points, other);
   }
   const farRect = context.farRect?.(edge);
   if (farRect && nearACorner(points[points.length - 1], farRect)) {
@@ -588,68 +715,117 @@ export function waysFromVertex(
   return [...valid, ...freeEnds.map(tidy).filter(soundFreeEnd)];
 }
 
-/** Every assignment of sides to `count` contacts, distinct sides only with `distinct`. */
-function* assignments(count: number, distinct: boolean): Generator<VertexSide[]> {
-  const pick = (chosen: VertexSide[]): VertexSide[][] =>
-    chosen.length === count
-      ? [chosen]
-      : VERTEX_SIDES.filter((s) => !distinct || !chosen.includes(s)).flatMap((s) =>
-          pick([...chosen, s])
-        );
-  yield* pick([]);
-}
-
 /**
- * Picks a side for each contact. `options[i]` holds contact i's best way per side (a side it
- * cannot use is missing, and a contact with no usable side gets none). With `distinct`, no two
- * contacts share a side while there are sides enough. The ways chosen together are also costed
+ * Picks a place on the outline for each contact. `options[i]` holds contact i's best way per
+ * place, keyed by the place (a vertex's side, or a slanted side met at its middle); a place it
+ * cannot use is missing, and a contact with no usable place gets none. With `distinct`, no two
+ * contacts share a place while there are places enough. The ways chosen together are also costed
  * against each other, for crossings and shared track.
  */
 export function assignSides(
-  options: Map<VertexSide, VertexWay>[],
+  options: Map<string, VertexWay>[],
   distinct: boolean,
   pairCost?: (i: number, a: VertexWay, j: number, b: VertexWay) => number
 ): (VertexWay | undefined)[] {
-  const best = (o: Map<VertexSide, VertexWay>, exclude: Set<VertexSide> = new Set()) =>
-    [...o.values()].filter((w) => !exclude.has(w.side)).sort((a, b) => a.cost - b.cost)[0];
+  const best = (o: Map<string, VertexWay>, exclude: Set<string> = new Set()) =>
+    [...o.values()].filter((w) => !exclude.has(placeOf(w))).sort((a, b) => a.cost - b.cost)[0];
   const usable = options.flatMap((o, i) => (o.size > 0 ? [i] : []));
   const result: (VertexWay | undefined)[] = options.map(() => undefined);
-  if (usable.length <= VERTEX_SIDES.length) {
-    let chosen: VertexWay[] | undefined;
-    let chosenCost = Number.POSITIVE_INFINITY;
-    for (const sides of assignments(usable.length, distinct)) {
-      const ways = sides.map((side, k) => options[usable[k]].get(side));
-      if (ways.some((w) => !w)) {
-        continue;
-      }
-      let cost = 0;
-      for (let i = 0; i < ways.length; i++) {
-        cost += ways[i]!.cost;
-        for (let j = i + 1; j < ways.length; j++) {
-          cost += conflictCost(ways[i]!.points, ways[j]!.points);
-          cost += pairCost?.(usable[i], ways[i]!, usable[j], ways[j]!) ?? 0;
-        }
-      }
-      if (cost < chosenCost - 1e-6) {
-        chosenCost = cost;
-        chosen = ways as VertexWay[];
-      }
-    }
-    const picked = chosen;
-    if (picked) {
-      usable.forEach((index, k) => (result[index] = picked[k]));
+  // The places in a fixed order, vertices first, so that of two assignments that cost the same
+  // the one met first is kept, whatever else is offered.
+  const places = [...new Set(usable.flatMap((i) => [...options[i].keys()]))].sort(
+    (a, b) => placeRank(a) - placeRank(b)
+  );
+  if (usable.length <= Math.max(VERTEX_SIDES.length, places.length)) {
+    const chosen = cheapestAssignment(
+      usable.map((i) => options[i]),
+      places,
+      distinct,
+      (k, a, l, b) =>
+        conflictCost(a.points, b.points) + (pairCost?.(usable[k], a, usable[l], b) ?? 0)
+    );
+    if (chosen) {
+      usable.forEach((index, k) => (result[index] = chosen[k]));
       return result;
     }
   }
-  // More contacts than sides, or no assignment of distinct sides: each in turn takes its best
-  // side, a free one where it has one.
-  const taken = new Set<VertexSide>();
+  // More contacts than places, or no assignment of distinct places: each in turn takes its best
+  // place, a free one where it has one.
+  const taken = new Set<string>();
   for (const index of usable) {
     const way = (distinct ? best(options[index], taken) : undefined) ?? best(options[index]);
     if (way) {
-      taken.add(way.side);
+      taken.add(placeOf(way));
     }
     result[index] = way;
   }
   return result;
+}
+
+/** The place on the outline a way meets its node at. */
+const placeOf = (way: VertexWay) => way.port ?? way.side;
+
+const SLANTED_PLACES = ['top-right', 'bottom-right', 'bottom-left', 'top-left'];
+const placeRank = (place: string) => {
+  const vertex = VERTEX_SIDES.indexOf(place as VertexSide);
+  return vertex >= 0 ? vertex : VERTEX_SIDES.length + SLANTED_PLACES.indexOf(place);
+};
+
+/**
+ * The assignment of places to contacts that costs least in all, searched place by place in a
+ * fixed order and cut short where it cannot beat the best found: every cost is zero or more.
+ * Undefined when there is none.
+ */
+function cheapestAssignment(
+  options: Map<string, VertexWay>[],
+  places: string[],
+  distinct: boolean,
+  pairCost: (k: number, a: VertexWay, l: number, b: VertexWay) => number
+): VertexWay[] | undefined {
+  const count = options.length;
+  const memo = new Map<string, number>();
+  const pairOf = (k: number, a: VertexWay, l: number, b: VertexWay) => {
+    const key = `${k}:${placeOf(a)}|${l}:${placeOf(b)}`;
+    let cost = memo.get(key);
+    if (cost === undefined) {
+      cost = pairCost(k, a, l, b);
+      memo.set(key, cost);
+    }
+    return cost;
+  };
+  // The least the contacts after each one can add, for cutting the search short.
+  const least = options.map((o) => Math.min(...[...o.values()].map((w) => w.cost)));
+  const leastAfter = least.map((_, k) => least.slice(k + 1).reduce((s, c) => s + c, 0));
+  const ways: VertexWay[] = [];
+  const held = new Set<string>();
+  let chosen: VertexWay[] | undefined;
+  let chosenCost = Number.POSITIVE_INFINITY;
+  const beaten = (cost: number, k: number) => cost + leastAfter[k] >= chosenCost - 1e-6;
+  const visit = (k: number, sofar: number) => {
+    if (k === count) {
+      chosenCost = sofar;
+      chosen = [...ways];
+      return;
+    }
+    for (const place of places) {
+      const way = options[k].get(place);
+      if (!way || (distinct && held.has(place))) {
+        continue;
+      }
+      let cost = sofar + way.cost;
+      for (let l = 0; l < k && !beaten(cost, k); l++) {
+        cost += pairOf(l, ways[l], k, way);
+      }
+      if (beaten(cost, k)) {
+        continue;
+      }
+      ways[k] = way;
+      held.add(place);
+      visit(k + 1, cost);
+      held.delete(place);
+    }
+    ways.length = k;
+  };
+  visit(0, 0);
+  return chosen;
 }

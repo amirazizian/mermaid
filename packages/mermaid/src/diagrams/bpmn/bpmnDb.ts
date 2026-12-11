@@ -68,7 +68,12 @@ const ENDPOINT_PROFILES: Partial<Record<BpmnShape, NodeMetadata>> = {
   'bpmn-intermediate': POINTED,
   'bpmn-boundary': POINTED,
   'bpmn-end': POINTED,
-  'bpmn-gateway': { ...POINTED, oneLinePerVertex: true, captionBelow: true },
+  'bpmn-gateway': {
+    ...POINTED,
+    oneLinePerVertex: true,
+    captionBelow: true,
+    slantedSides: true,
+  },
   'bpmn-activity': FLAT_SIDED,
   'bpmn-data': FLAT_SIDED,
   'bpmn-data-store': FLAT_SIDED,

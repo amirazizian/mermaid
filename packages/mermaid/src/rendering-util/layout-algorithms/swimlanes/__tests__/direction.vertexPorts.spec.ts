@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { meetDiamondsAtTheirVertex } from '../direction/endpointClip.js';
+import {
+  assignSides,
+  costOfWay,
+  crossesAlongATrack,
+  oneTrackCost,
+  tangleCost,
+} from '../direction/vertexPorts.js';
+import type { VertexContext, VertexSide, VertexWay } from '../direction/vertexPorts.js';
 
 interface Point {
   x: number;
@@ -246,5 +254,258 @@ describe('a gateway branching to both sides below it', () => {
     meetDiamondsAtTheirVertex([incoming, right, left], nodes(wide, lowerLeft, lowerRight, above));
     expect(left.points[0]).toEqual({ x: -25, y: 263 });
     expect(right.points[0]).toEqual({ x: 25, y: 263 });
+  });
+});
+
+describe('a gateway that may be met on its slanted sides', () => {
+  // In from the left; out to the right, up, down and down to the right. Its four vertices are
+  // taken by the first four, so the fifth goes round the shape to a free vertex, or meets it on
+  // the slanted side between the two it would have used.
+  const fiveFlows = (metadata: Record<string, unknown>) => {
+    const node = { ...gateway, metadata: { ...gateway.metadata, ...metadata } };
+    const flows = {
+      incoming: edge('in', 'a', 'g', { x: -100, y: 100 }, { x: 75, y: 100 }),
+      right: edge('right', 'g', 'b', { x: 125, y: 100 }, { x: 300, y: 100 }),
+      up: edge('up', 'g', 'u', { x: 100, y: 75 }, { x: 100, y: -110 }),
+      down: edge('down', 'g', 'd', { x: 100, y: 125 }, { x: 100, y: 310 }),
+      lower: edge(
+        'lower',
+        'g',
+        'c',
+        { x: 64, y: 125 },
+        { x: 64, y: 146 },
+        { x: 237, y: 146 },
+        { x: 237, y: 215 },
+        { x: 285, y: 215 }
+      ),
+    };
+    meetDiamondsAtTheirVertex(
+      Object.values(flows),
+      nodes(
+        node,
+        flat('a', -160, 100, 120, 80),
+        flat('b', 360, 100, 120, 80),
+        flat('u', 100, -150, 120, 80),
+        flat('d', 100, 350, 120, 80),
+        flat('c', 345, 215, 120, 80)
+      )
+    );
+    return flows;
+  };
+
+  it('meets it on the side facing the far end, doubled there, not round the shape', () => {
+    const { lower, right, down } = fiveFlows({ slantedSides: true });
+    expect(lower.points[0]).toEqual({ x: 112.5, y: 112.5 });
+    expect(lower.points[1]).toEqual({ x: 112.5, y: 112.5 });
+    for (const point of lower.points) {
+      expect(point.y).toBeGreaterThanOrEqual(100);
+      expect(point.x).toBeGreaterThanOrEqual(100);
+    }
+    expect(right.points[0]).toEqual({ x: 125, y: 100 });
+    expect(down.points[0]).toEqual({ x: 100, y: 125 });
+  });
+
+  it('keeps to the vertices on a gateway that does not allow it', () => {
+    const { lower } = fiveFlows({});
+    const vertices = [
+      { x: 100, y: 75 },
+      { x: 100, y: 125 },
+      { x: 75, y: 100 },
+      { x: 125, y: 100 },
+    ];
+    expect(vertices).toContainEqual(lower.points[0]);
+  });
+
+  it('leaves a gateway with one flow in and two out as it does without them', () => {
+    const run = (metadata: Record<string, unknown>) => {
+      const node = { ...gateway, metadata: { ...gateway.metadata, ...metadata } };
+      const flows = [
+        edge('in', 'a', 'g', { x: -100, y: 100 }, { x: 75, y: 100 }),
+        edge('right', 'g', 'b', { x: 125, y: 100 }, { x: 300, y: 100 }),
+        edge('lower', 'g', 'c', { x: 64, y: 125 }, { x: 64, y: 146 }, { x: 285, y: 146 }),
+      ];
+      meetDiamondsAtTheirVertex(
+        flows,
+        nodes(
+          node,
+          flat('a', -160, 100, 120, 80),
+          flat('b', 360, 100, 120, 80),
+          flat('c', 345, 215, 120, 80)
+        )
+      );
+      return flows.map((f) => f.points);
+    };
+    expect(run({ slantedSides: true })).toEqual(run({}));
+  });
+});
+
+describe('assignSides on a node that asks for one line per place', () => {
+  const way = (side: VertexSide, cost: number, port?: string): VertexWay => ({
+    side,
+    port,
+    cost,
+    points: [
+      { x: 0, y: cost },
+      { x: 1, y: cost },
+    ],
+  });
+
+  it('keeps a vertex over a slanted side that costs the same', () => {
+    const only = new Map<string, VertexWay>([
+      ['bottom-right', way('right', 10, 'bottom-right')],
+      ['right', way('right', 10)],
+    ]);
+    expect(assignSides([only], true)[0]?.port).toBeUndefined();
+  });
+
+  it('gives a second line the slanted side rather than the vertex the first one holds', () => {
+    const first = new Map<string, VertexWay>([['right', way('right', 10)]]);
+    const second = new Map<string, VertexWay>([
+      ['right', way('right', 20)],
+      ['bottom-right', way('right', 90, 'bottom-right')],
+    ]);
+    const [a, b] = assignSides([first, second], true);
+    expect(a?.side).toBe('right');
+    expect(b?.port).toBe('bottom-right');
+  });
+});
+
+describe('a line that arrives at an event and one that leaves it', () => {
+  it('take a vertex each, where sharing one would cost a turn less', () => {
+    // A flow leaves to the right. Another arrives from below on the right and turns into the
+    // right vertex, as a third already holds the bottom one: from a vertex they share the two
+    // run on one track, and the one that arrives is taken to go on along the one that leaves.
+    const event = {
+      id: 'e',
+      x: 0,
+      y: 0,
+      width: 36,
+      height: 36,
+      metadata: { endpointProfile: 'vertex', drawnExtent: { width: 36, height: 36 } },
+    };
+    const out = edge('out', 'e', 'b', { x: 18, y: 0 }, { x: 300, y: 0 });
+    const below = edge('below', 'd', 'e', { x: 0, y: 40 }, { x: 0, y: 18 });
+    const arriving = edge(
+      'arriving',
+      'c',
+      'e',
+      { x: 30, y: 570 },
+      { x: 30, y: 0 },
+      { x: 18, y: 0 }
+    );
+    meetDiamondsAtTheirVertex(
+      [out, below, arriving],
+      nodes(event, flat('b', 360, 0, 120, 80), flat('d', 0, 60, 40, 40), flat('c', 30, 600, 40, 60))
+    );
+    expect(arriving.points.at(-1)).not.toEqual(out.points[0]);
+    expect(oneTrackCost(arriving.points, out.points)).toBe(0);
+  });
+});
+
+describe('oneTrackCost', () => {
+  const level = (y: number, from: number, to: number) => [
+    { x: from, y },
+    { x: to, y },
+  ];
+
+  it('counts two lines that run on one track for more than where they would cross', () => {
+    expect(oneTrackCost(level(0, 0, 100), level(0, 88, 200))).toBeGreaterThan(0);
+    expect(oneTrackCost(level(0, 0, 100), level(2, 0, 100))).toBeGreaterThan(
+      oneTrackCost(level(0, 0, 100), level(0, 88, 200))
+    );
+  });
+
+  it('counts nothing for lines that meet for a few pixels, or run apart', () => {
+    expect(oneTrackCost(level(0, 0, 100), level(0, 94, 200))).toBe(0);
+    expect(oneTrackCost(level(0, 0, 100), level(12.5, 0, 100))).toBe(0);
+  });
+});
+
+describe('tangleCost', () => {
+  const other = [
+    { x: 0, y: 0 },
+    { x: 400, y: 0 },
+  ];
+
+  it('counts a line that runs close beside another and crosses it where that ends', () => {
+    const route = [
+      { x: 100, y: 6 },
+      { x: 160, y: 6 },
+      { x: 160, y: -80 },
+    ];
+    expect(tangleCost(route, other)).toBeGreaterThan(0);
+  });
+
+  it('counts nothing where the crossing is plain to see, far from where the two run close', () => {
+    const route = [
+      { x: 20, y: -80 },
+      { x: 20, y: 80 },
+      { x: 300, y: 80 },
+      { x: 300, y: 6 },
+      { x: 380, y: 6 },
+    ];
+    expect(tangleCost(route, other)).toBe(0);
+  });
+
+  it('tells a line that crosses another along a few pixels the two share', () => {
+    const upright = [
+      { x: 0, y: -100 },
+      { x: 0, y: 100 },
+    ];
+    // In from the left, 7 px down the other's track, and out to the right.
+    const through = [
+      { x: -50, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 7 },
+      { x: 50, y: 7 },
+    ];
+    // In from the left, 7 px down the other's track, and back to the left: no crossing.
+    const back = [
+      { x: -50, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 7 },
+      { x: -50, y: 7 },
+    ];
+    expect(crossesAlongATrack(through, upright)).toBe(true);
+    expect(crossesAlongATrack(upright, through)).toBe(true);
+    expect(crossesAlongATrack(back, upright)).toBe(false);
+  });
+
+  it('costs a way less than running through a shape does', () => {
+    const context: VertexContext = {
+      vertexAt: () => undefined,
+      ownShape: { left: -18, right: 18, top: -18, bottom: 18 },
+      ownId: 'n',
+      obstacles: [{ id: 'o', shape: { left: 60, right: 120, top: 40, bottom: 100 } }],
+      exempt: () => new Set(['n']),
+      farEnd: () => 'far',
+      otherRoutes: () => [],
+      sideCost: () => 0,
+    };
+    const beside = [
+      { x: 18, y: 0 },
+      { x: 200, y: 0 },
+    ];
+    const tangling = [
+      { x: 0, y: -18 },
+      { x: 0, y: -24 },
+      { x: 150, y: -24 },
+      { x: 150, y: 200 },
+    ];
+    const throughTheShape = [
+      { x: 0, y: 18 },
+      { x: 0, y: 70 },
+      { x: 150, y: 70 },
+      { x: 150, y: 200 },
+    ];
+    const along = [
+      { x: -40, y: -30 },
+      { x: 120, y: -30 },
+      { x: 120, y: 30 },
+    ];
+    expect(tangleCost(tangling, along)).toBeGreaterThan(0);
+    expect(costOfWay(tangling, context, {}, [beside, along])).toBeLessThan(
+      costOfWay(throughTheShape, context, {}, [beside, along])
+    );
   });
 });

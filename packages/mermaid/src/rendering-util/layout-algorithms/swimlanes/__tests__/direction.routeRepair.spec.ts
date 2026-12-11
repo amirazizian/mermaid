@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cropEdgeEndsToShapes } from '../direction/endpointClip.js';
-import { repairMisleadingRoutes } from '../direction/routeRepair.js';
-import { segmentEntersRect, sharedLength } from '../direction/vertexPorts.js';
+import { misleadingScore, repairMisleadingRoutes } from '../direction/routeRepair.js';
+import { crossesAlongATrack, segmentEntersRect, sharedLength } from '../direction/vertexPorts.js';
 
 interface Point {
   x: number;
@@ -278,5 +278,67 @@ describe('cropEdgeEndsToShapes', () => {
     };
     cropEdgeEndsToShapes([flow], nodes(task('a', 0, 188), target));
     expect(flow.points[flow.points.length - 1]).toEqual({ x: 162, y: 0 });
+  });
+});
+
+describe('repairMisleadingRoutes at a slanted side', () => {
+  it('leaves a flow that meets a gateway on a slanted side where it is', () => {
+    // Out of the lower right side of the gateway, down and across into the task: the stretch
+    // inside the gateway's box is the flow's own end, not a run under its shape.
+    const gateway = pointed('g', 0, 0, 50, { oneLinePerVertex: true, slantedSides: true });
+    const target = task('t', 200, 150);
+    const route = path([12.5, 12.5], [12.5, 12.5], [12.5, 150], [150, 150]);
+    const flow: TestEdge = { id: 'f', start: 'g', end: 't', points: route.map((p) => ({ ...p })) };
+    repairMisleadingRoutes([flow], nodes(gateway, target));
+    expect(flow.points).toEqual(route);
+  });
+});
+
+describe("misleadingScore beside a note's line", () => {
+  it('counts a track shared with it half of one shared with a flow', () => {
+    // A note's line is as a rule drawn afresh once the flows are final: where a flow has to
+    // share a track, it shares the note's line before another flow's.
+    const [a, c] = [task('a', 0, 0), task('c', 300, 0)];
+    const end = (node: ReturnType<typeof task>) => ({
+      id: node.id,
+      node,
+      rect: rectOf(node),
+      isBand: false,
+    });
+    const route = path([50, 0], [250, 0]);
+    const along = path([60, -100], [60, 0], [160, 0], [160, 100]);
+    const score = (provisional: boolean) =>
+      misleadingScore(route, {
+        ends: [end(a), end(c)],
+        shapes: [],
+        texts: [],
+        others: [{ points: along, related: false, provisional }],
+      });
+    expect(score(false)).toBeGreaterThan(0);
+    expect(score(true)).toBe(score(false) / 2);
+  });
+});
+
+describe('repairMisleadingRoutes at a crossing hidden in a shared stretch', () => {
+  it('routes a flow afresh that crosses another along a few pixels of its track', () => {
+    // The level flow turns onto the upright one for 7 px and leaves it on the other side: too
+    // short to count as a shared track, but the two are drawn as one line through the turns.
+    const [a, b, c, d] = [
+      task('a', 0, 0),
+      task('b', 0, 400),
+      task('c', -300, 200),
+      task('d', 300, 207),
+    ];
+    const upright: TestEdge = { id: 'u', start: 'a', end: 'b', points: path([0, 40], [0, 360]) };
+    const level: TestEdge = {
+      id: 'l',
+      start: 'c',
+      end: 'd',
+      points: path([-250, 200], [0, 200], [0, 207], [250, 207]),
+    };
+    expect(crossesAlongATrack(level.points, upright.points)).toBe(true);
+    repairMisleadingRoutes([upright, level], nodes(a, b, c, d));
+    expect(crossesAlongATrack(level.points, upright.points)).toBe(false);
+    expect(shared(level.points, upright.points)).toBe(0);
   });
 });

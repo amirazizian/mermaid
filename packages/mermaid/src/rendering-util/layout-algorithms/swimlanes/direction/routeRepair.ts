@@ -24,9 +24,11 @@ import type { Port } from './detourRerouting.js';
 import {
   declaresEndpointProfile,
   endpointRectOf,
+  joinsANote,
   labelNodeIdOf,
   meetsAtVertices,
   obstaclesOf,
+  outOfOwnBox,
 } from './endpointClip.js';
 import type { RoutedEdge } from './endpointClip.js';
 import { dedupeConsecutivePoints, rectOfNodeBounds } from './geometry.js';
@@ -34,6 +36,7 @@ import type { Point, RectBounds } from './geometry.js';
 import { foreignParticipantBoxes } from './participantLinks.js';
 import {
   bendsOf,
+  crossesAlongATrack,
   lengthOf,
   segmentEntersRect,
   segmentHugsRect,
@@ -84,6 +87,11 @@ const SIDE_PORT_OFFSET = 0.25;
 const RELATED_TRACK = 0.25;
 /** Sharing one with any other edge is what is to be repaired, and costs this many times as much. */
 const UNRELATED_TRACK = 6;
+/**
+ * A track shared with a note's line counts, and costs, this share of one shared with a flow: the
+ * line is as a rule drawn afresh, off the flows, once they are final.
+ */
+const PROVISIONAL_TRACK = 0.5;
 /** What running along the edge's own source or target costs, per pixel. */
 const OWN_HUG_COST = 40;
 /** How far a port is to be from the shape at the edge's other end. */
@@ -110,8 +118,11 @@ interface Situation {
   /** The drawn shapes the edge has nothing to do with. */
   shapes: RectBounds[];
   texts: RectBounds[];
-  /** The routes of the other edges, and whether they have an end in common with this one. */
-  others: { points: Point[]; related: boolean }[];
+  /**
+   * The routes of the other edges, whether they have an end in common with this one, and whether
+   * they are a note's line, which is as a rule drawn afresh once the flows are final.
+   */
+  others: { points: Point[]; related: boolean; provisional?: boolean }[];
 }
 
 const distanceTo = (p: Point, r: RectBounds): number =>
@@ -146,7 +157,10 @@ function meet(a1: Point, b1: Point, a2: Point, b2: Point): boolean {
  * How much of a route misleads. A line behind a shape or short of one counts twice as much as a
  * short track shared with another edge, and a longer shared track counts more.
  */
-export function misleadingScore(points: Point[], { ends, shapes, others }: Situation): number {
+export function misleadingScore(route: Point[], { ends, shapes, others }: Situation): number {
+  // A line that meets a diamond on a slanted side runs inside the diamond's box to the outline:
+  // that stretch is the line's own end, not a run under its shape.
+  const points = outOfOwnBox(outOfOwnBox(route, ends[0], true), ends[1], false);
   let score = 0;
   const enters = (rect: RectBounds) =>
     points.some((p, i) => i > 0 && segmentEntersRect(points[i - 1], p, rect, TOUCH));
@@ -156,7 +170,7 @@ export function misleadingScore(points: Point[], { ends, shapes, others }: Situa
     points.some((p, i) => i > 0 && segmentHugsRect(points[i - 1], p, rect, BESIDE_BORDER))
   ).length;
   for (const [i, end] of ends.entries()) {
-    const tip = i === 0 ? points[0] : points[points.length - 1];
+    const tip = i === 0 ? route[0] : route[route.length - 1];
     if (distanceTo(tip, end.rect) > REACH || !isAtFace(tip, end)) {
       score += WRONG_SHAPE;
     }
@@ -172,6 +186,7 @@ export function misleadingScore(points: Point[], { ends, shapes, others }: Situa
     if (other.related) {
       continue;
     }
+    const weight = other.provisional ? PROVISIONAL_TRACK : 1;
     let shared = 0;
     let beside = 0;
     let meets = false;
@@ -184,9 +199,10 @@ export function misleadingScore(points: Point[], { ends, shapes, others }: Situa
       }
     }
     if (shared > SHARED_SLACK) {
-      score += 1 + Math.min(1, shared / LONG_TRACK);
-    } else if (meets && beside > TANGLE) {
-      score += 1 + Math.min(1, beside / LONG_TRACK) / 2;
+      score += weight * (1 + Math.min(1, shared / LONG_TRACK));
+    } else if ((meets && beside > TANGLE) || crossesAlongATrack(points, other.points)) {
+      // Also where the two cross along a stretch they share, too short to count as a track.
+      score += weight * (1 + Math.min(1, beside / LONG_TRACK) / 2);
     }
   }
   return score;
@@ -274,10 +290,18 @@ function routeAfresh(
   const shapes = situation.shapes.filter(reaches);
   const texts = situation.texts.filter(reaches);
   const tracks = [
-    ...segmentsOf(others.filter((o) => !o.related).map((o) => o.points)).map((segment) => ({
-      ...segment,
-      weight: UNRELATED_TRACK,
-    })),
+    ...segmentsOf(others.filter((o) => !o.related && !o.provisional).map((o) => o.points)).map(
+      (segment) => ({
+        ...segment,
+        weight: UNRELATED_TRACK,
+      })
+    ),
+    ...segmentsOf(others.filter((o) => !o.related && o.provisional).map((o) => o.points)).map(
+      (segment) => ({
+        ...segment,
+        weight: UNRELATED_TRACK * PROVISIONAL_TRACK,
+      })
+    ),
     ...segmentsOf(others.filter((o) => o.related).map((o) => o.points)).map((segment) => ({
       ...segment,
       weight: RELATED_TRACK,
@@ -485,6 +509,7 @@ export function repairMisleadingRoutes(
         .map((e) => ({
           points: dedupeConsecutivePoints(e.points!, 1e-3),
           related: e.start === edge.start || e.end === edge.end,
+          provisional: joinsANote(e, nodeByIdMap),
         })),
     };
   };

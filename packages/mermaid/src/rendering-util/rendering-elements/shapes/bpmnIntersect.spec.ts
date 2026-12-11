@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Node } from '../../types.js';
-import { faceCentreIntersect, ringIntersect } from './bpmnShapeCore.js';
+import { faceCentreIntersect, onDiamondOutline, ringIntersect } from './bpmnShapeCore.js';
 
 const at = (x: number, y: number) => ({ x, y }) as Node;
 
@@ -116,5 +116,21 @@ describe('faceCentreIntersect', () => {
 
   it('treats a missing position as the origin', () => {
     expect(faceCentreIntersect({} as Node, 50, 50, { x: 100, y: 0 })).toEqual({ x: 25, y: 0 });
+  });
+});
+
+describe('onDiamondOutline', () => {
+  const node = at(10, 20);
+
+  it('holds a vertex and the middle of a slanted side', () => {
+    expect(onDiamondOutline(node, 50, 50, { x: 35, y: 20 })).toBe(true);
+    expect(onDiamondOutline(node, 50, 50, { x: 22.5, y: 32.5 })).toBe(true);
+    expect(onDiamondOutline(node, 50, 50, { x: -2.5, y: 7.5 })).toBe(true);
+  });
+
+  it('does not hold a point inside the diamond or beyond it', () => {
+    expect(onDiamondOutline(node, 50, 50, { x: 10, y: 20 })).toBe(false);
+    expect(onDiamondOutline(node, 50, 50, { x: 35, y: 45 })).toBe(false);
+    expect(onDiamondOutline(node, 50, 50, { x: 200, y: 30 })).toBe(false);
   });
 });

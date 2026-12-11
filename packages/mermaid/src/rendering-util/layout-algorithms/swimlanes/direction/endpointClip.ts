@@ -15,10 +15,13 @@ import { readAnchor } from '../anchoredNodes.js';
 import { captionBoxOf } from '../captionsLast.js';
 import {
   assignSides,
+  BEND_COST,
   CAPTION_VERTEX_COST,
   TEXT_COST,
   costOfWay,
+  oneTrackCost,
   segmentEntersRect,
+  tidy,
   VERTEX_SIDES,
   VERTEX_STUB,
   waysFromVertex,
@@ -525,7 +528,8 @@ function dropAxisBacktracks(points: Point[]): Point[] {
  * outline), `flat` for one with flat sides an edge should approach squarely.
  * `metadata.oneLinePerVertex` asks that each edge take a vertex of its own, and
  * `metadata.captionBelow` that the bottom vertex is left to a caption written under the shape
- * where another vertex serves nearly as well.
+ * where another vertex serves nearly as well. `metadata.slantedSides` lets a line meet a
+ * diamond at the middle of a slanted side, level or upright, where that saves a loop round it.
  */
 function endpointProfileOf(node: any): 'vertex' | 'flat' | undefined {
   const profile = node?.metadata?.endpointProfile;
@@ -766,7 +770,7 @@ function hostOfAttached(node: any, nodeByIdMap: Map<string, any>): RectBounds | 
 }
 
 /** Whether an edge is a note's line: one end a note stood off the element at the other. */
-function joinsANote(edge: RoutedEdge, nodeByIdMap: Map<string, any>): boolean {
+export function joinsANote(edge: RoutedEdge, nodeByIdMap: Map<string, any>): boolean {
   return [
     [edge.start, edge.end],
     [edge.end, edge.start],
@@ -782,6 +786,100 @@ function joinsANote(edge: RoutedEdge, nodeByIdMap: Map<string, any>): boolean {
 
 export const labelNodeIdOf = (edge: RoutedEdge) =>
   `edge-label-${edge.start}-${edge.end}-${edge.id}`;
+
+/**
+ * What meeting a diamond on a slanted side costs, on top of the way's own cost: about two turns,
+ * so that a vertex is kept unless the side saves a loop round the shape or more than two turns.
+ */
+export const SLANTED_SIDE_COST = 2 * BEND_COST;
+
+/** A place on a pointed node's outline a line may meet it at, and the ways it may leave by. */
+interface OutlinePlace {
+  /** A vertex's side, or a slanted side by the two vertices it joins, as `bottom-right`. */
+  name: string;
+  at: Point;
+  /** Each way out: the side it leaves level or upright towards, and where it leaves the box. */
+  exits: { side: VertexSide; exit: Point }[];
+}
+
+/** Whether the producer allows a line to meet the node on a slanted side of its outline. */
+const meetsSlantedSides = (node: any): boolean => isFlagged(node, 'slantedSides');
+
+/**
+ * The places a line may meet a pointed node at: its four vertices, and where it allows that, the
+ * middle of each slanted side, left level or upright out of the shape's box.
+ */
+function placesOn(node: any): OutlinePlace[] {
+  const places: OutlinePlace[] = [];
+  for (const side of VERTEX_SIDES) {
+    const at = vertexOf(node, side);
+    if (at) {
+      places.push({ name: side, at, exits: [{ side, exit: at }] });
+    }
+  }
+  const drawn = node?.metadata?.drawnExtent;
+  if (!meetsSlantedSides(node) || places.length < VERTEX_SIDES.length || !drawn) {
+    return places;
+  }
+  const halfWidth = drawn.width / 2;
+  const halfHeight = drawn.height / 2;
+  for (const [upright, level] of [
+    ['top', 'right'],
+    ['bottom', 'right'],
+    ['bottom', 'left'],
+    ['top', 'left'],
+  ] as const) {
+    const sx = level === 'right' ? 1 : -1;
+    const sy = upright === 'bottom' ? 1 : -1;
+    const at = { x: node.x + (sx * halfWidth) / 2, y: node.y + (sy * halfHeight) / 2 };
+    places.push({
+      name: `${upright}-${level}`,
+      at,
+      exits: [
+        { side: level, exit: { x: node.x + sx * halfWidth, y: at.y } },
+        { side: upright, exit: { x: at.x, y: node.y + sy * halfHeight } },
+      ],
+    });
+  }
+  return places;
+}
+
+/**
+ * A route with the stretch it runs inside the box of a node it meets on a slanted side left out:
+ * the end at `atStart`, or the far one, is moved to where the route leaves the box.
+ */
+export function outOfOwnBox(
+  points: Point[],
+  end: { node: any; rect: RectBounds },
+  atStart: boolean
+): Point[] {
+  if (points.length < 2 || !meetsSlantedSides(end.node)) {
+    return points;
+  }
+  const route = atStart ? points : [...points].reverse();
+  const { left, right, top, bottom } = end.rect;
+  const inside = (p: Point) =>
+    p.x > left + EPS && p.x < right - EPS && p.y > top + EPS && p.y < bottom - EPS;
+  if (!inside(route[0])) {
+    return points;
+  }
+  const next = route.findIndex((p) => !inside(p));
+  if (next < 1) {
+    return points;
+  }
+  const [a, b] = [route[next - 1], route[next]];
+  const exit = {
+    x: Math.min(right, Math.max(left, b.x)),
+    y: Math.min(bottom, Math.max(top, b.y)),
+  };
+  const level = Math.abs(a.y - b.y) < EPS;
+  const out = [level ? { x: exit.x, y: a.y } : { x: a.x, y: exit.y }, ...route.slice(next)];
+  return atStart ? out : out.reverse();
+}
+
+/** Whether a way starts on a slanted side, not at a vertex. */
+const startsOnASlantedSide = (way: VertexWay) =>
+  way.port !== undefined && !VERTEX_SIDES.includes(way.port as VertexSide);
 
 /**
  * Ends each edge on a pointed node at one of the node's drawn vertices: the one from which the
@@ -871,6 +969,9 @@ export function meetDiamondsAtTheirVertex(edges: unknown[], nodeByIdMap: Map<str
       captionPlaces,
     };
 
+    // The places on the outline a line may meet the node at: its vertices, and on a node that
+    // allows it the middles of its slanted sides, each left level or upright.
+    const places = placesOn(node);
     const options = ordered.map((contact) => {
       const points = dedupeConsecutivePoints(contact.edge.points!, EPS);
       const inward = contact.atStart ? [...points] : [...points].reverse();
@@ -881,29 +982,39 @@ export function meetDiamondsAtTheirVertex(edges: unknown[], nodeByIdMap: Map<str
           ? endpointRectOf(farNode)
           : undefined;
       const others = context.otherRoutes(contact.edge);
-      const perSide = new Map<VertexSide, VertexWay>();
-      for (const side of VERTEX_SIDES) {
-        const vertex = context.vertexAt(side);
-        if (!vertex || inward.length < 2) {
-          continue;
-        }
-        const ways = waysFromVertex(
-          vertex,
-          side,
-          inward,
-          farRect,
-          joinRouteAtVertex(vertex, side, inward),
-          levelsPast(node, vertex, side)
-        );
-        for (const way of ways) {
-          const cost = costOfWay(way, context, contact.edge, others) + context.sideCost(side);
-          const known = perSide.get(side);
-          if (!known || cost < known.cost - 1e-6) {
-            perSide.set(side, { side, points: way, cost });
+      const perPlace = new Map<string, VertexWay>();
+      if (inward.length < 2) {
+        return perPlace;
+      }
+      for (const place of places) {
+        for (const { side, exit } of place.exits) {
+          // From the middle of a slanted side the way runs out of the shape's box first.
+          const inside = Math.abs(exit.x - place.at.x) + Math.abs(exit.y - place.at.y);
+          const extra = context.sideCost(side) + (inside > EPS ? SLANTED_SIDE_COST + inside : 0);
+          const ways = waysFromVertex(
+            exit,
+            side,
+            inward,
+            farRect,
+            joinRouteAtVertex(exit, side, inward),
+            levelsPast(node, exit, side)
+          );
+          for (const way of ways) {
+            const cost = costOfWay(way, context, contact.edge, others) + extra;
+            const known = perPlace.get(place.name);
+            if (!known || cost < known.cost - 1e-6) {
+              const points = inside > EPS ? tidy([place.at, ...way]) : way;
+              perPlace.set(place.name, {
+                side,
+                ...(inside > EPS ? { port: place.name } : {}),
+                points,
+                cost,
+              });
+            }
           }
         }
       }
-      return perSide;
+      return perPlace;
     });
 
     // Two ways that leave a caption one of them runs through no free place between them.
@@ -913,7 +1024,9 @@ export function meetDiamondsAtTheirVertex(edges: unknown[], nodeByIdMap: Map<str
       return [String(id), ...(far ? [String(far)] : [])];
     };
     const pairCost = (i: number, a: VertexWay, j: number, b: VertexWay) => {
-      let cost = 0;
+      // A line that arrives and one that leaves have no end in common: on one track, as from a
+      // point they share, the one is taken for the other.
+      let cost = ordered[i].incoming === ordered[j].incoming ? 0 : oneTrackCost(a.points, b.points);
       for (const owner of new Set([...captionOwners(i), ...captionOwners(j)])) {
         const band = obstacles.find((o) => o.id === owner)?.text;
         const places = captionPlaces(owner);
@@ -941,9 +1054,12 @@ export function meetDiamondsAtTheirVertex(edges: unknown[], nodeByIdMap: Map<str
       const farDoubled = contact.atStart
         ? before.length > 1 && samePoint(before[before.length - 1], before[before.length - 2], EPS)
         : before.length > 1 && samePoint(before[0], before[1], EPS);
-      const outward = farDoubled
+      const farKept = farDoubled
         ? [...way.points, { ...way.points[way.points.length - 1] }]
         : way.points;
+      // A line on a slanted side is doubled at it too, so that the drawing keeps it there rather
+      // than move it to the vertex nearest.
+      const outward = startsOnASlantedSide(way) ? [{ ...farKept[0] }, ...farKept] : farKept;
       contact.edge.points = contact.atStart ? outward : [...outward].reverse();
     });
   }
