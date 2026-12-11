@@ -13,6 +13,10 @@ npx playwright install chromium      # once; or set CHROME_PATH to an installed 
 pnpm bpmn:triage "path/to/diagrams"
 ```
 
+It prints its progress, takes up no new case after 30 minutes (`--minutes 60` for longer), and makes
+up to 25 cases (`--cases 100` for more). Cases are written as they are found, so a run that is
+stopped leaves what it has.
+
 It takes files and folders: `.mmd`, `.mermaid`, and the `bpmn-beta` blocks of `.md` files.
 
 | Folder                     | Holds                                            | Share it?    |
@@ -22,9 +26,12 @@ It takes files and folders: `.mmd`, `.mermaid`, and the `bpmn-beta` blocks of `.
 
 ## What a case still says
 
-Every letter is one filler letter, every digit a 0, every id a number, and titles, comments and
+Every letter of a text is one filler letter, every digit a 0, every id a number, and titles, comments and
 front matter are left out. A case that holds anything else is not written. What stays is the shape
 of a few steps, the types of the elements, and where a defect needs them, the lengths of words.
+
+A defect that only shows with the true text widths is written as an outline: the same few elements,
+anonymous as any case, but drawn without the defect. The report says so.
 
 Read `report.md` before you share it, and follow your employer's rules. This repository is public:
 do not commit the output to it. Both folders are in `.gitignore`.

@@ -4,9 +4,22 @@
  * keeps no text at all. Word lengths stay, since the layout depends on them.
  */
 import { renameIds, write } from './model.mjs';
+import { randomFrom } from './random.mjs';
 
 /** Letters tried in turn as filler: their widths differ, and a defect may need one of them. */
 export const FILLERS = ['n', 'e', 'x', 'o', 'a', 'i'];
+
+/**
+ * Draws a filler for each text by chance, whatever the text is: widths that differ from one text
+ * to the next bring out defects that one filler for all of them does not.
+ */
+export const mixedFiller = (seed) => {
+  const { pick } = randomFrom(seed);
+  return () => pick(FILLERS);
+};
+
+/** Keeps the filler each text of an anonymous diagram has. */
+export const sameFiller = (text) => /[a-z]/i.exec(text)?.[0].toLowerCase() ?? FILLERS[0];
 
 const PREFIX = {
   pool: 'p',
@@ -20,18 +33,22 @@ const PREFIX = {
   annotation: 'a',
 };
 
-const mask = (text, filler) =>
-  text === undefined
-    ? undefined
-    : String(text)
-        .normalize('NFC')
-        .replace(/\p{M}/gu, '')
-        .replace(/\s+/g, ' ')
-        .replace(/\p{Nd}/gu, '0')
-        .replace(/\p{Lu}/gu, filler.toUpperCase())
-        .replace(/[^ 0A-Z]/gu, filler)
-        .replace(/[A-Z]/g, filler.toUpperCase());
+const mask = (text, fillerFor) => {
+  if (text === undefined) {
+    return undefined;
+  }
+  const filler = typeof fillerFor === 'function' ? fillerFor(String(text)) : fillerFor;
+  return String(text)
+    .normalize('NFC')
+    .replace(/\p{M}/gu, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\p{Nd}/gu, '0')
+    .replace(/\p{Lu}/gu, filler.toUpperCase())
+    .replace(/[^ 0A-Z]/gu, filler)
+    .replace(/[A-Z]/g, filler.toUpperCase());
+};
 
+/** `filler` is a letter, or gives one for each text. */
 export function anonymise(model, filler = FILLERS[0]) {
   const { model: renamed, names } = renameIds(model, (n, i) => `${PREFIX[n.kind]}${i + 1}`);
   const masked = {

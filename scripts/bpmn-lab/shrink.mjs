@@ -53,14 +53,41 @@ const PLAIN_NODE = ['loop', 'adHoc', 'compensation', 'callsProcess', 'state', 'm
 const MORE_NODE = ['subprocessKind', 'instantiate', 'nonInterrupting', 'unmarked'];
 
 /**
- * Returns the smallest model found for which `holds(model)` resolves to true, and the number of
- * attempts. `holds` is given candidates that may be invalid and must answer false for those.
+ * The model cut down to what lies within a number of flows of `ids`, for each number from none up
+ * to where nothing is left out. What holds an element, and what it sits on, comes along with it.
  */
-export async function shrink(start, holds, { budget = 400 } = {}) {
+export function* surroundings(model, ids) {
+  const byId = new Map(model.nodes.map((n) => [n.id, n]));
+  const kept = new Set();
+  const keep = (id) => {
+    for (let n = byId.get(id); n && !kept.has(n.id); n = byId.get(n.parentId)) {
+      kept.add(n.id);
+    }
+  };
+  ids.forEach(keep);
+  let before = 0;
+  while (kept.size > before && kept.size < model.nodes.length) {
+    before = kept.size;
+    const gone = model.nodes.filter((n) => !kept.has(n.id)).map((n) => n.id);
+    yield without(model, gone);
+    // A pool or lane is an end of few flows and the holder of many: only the former counts.
+    for (const { from, to } of model.flows.filter((f) => kept.has(f.from) || kept.has(f.to))) {
+      keep(from);
+      keep(to);
+    }
+  }
+}
+
+/**
+ * Returns the smallest model found for which `holds(model)` resolves to true, and the number of
+ * attempts, of which none starts after the time `until`. `holds` is given candidates that may be invalid and must answer false for those.
+ */
+export async function shrink(start, holds, { budget = 400, until = Infinity } = {}) {
   let best = start;
   let spent = 0;
+  const isOver = () => spent >= budget || Date.now() >= until;
   const attempt = async (candidate) => {
-    if (!candidate || spent >= budget) {
+    if (!candidate || isOver()) {
       return false;
     }
     spent++;
@@ -84,7 +111,7 @@ export async function shrink(start, holds, { budget = 400 } = {}) {
     return changed;
   };
   let changed = true;
-  while (changed && spent < budget) {
+  while (changed && !isOver()) {
     changed = false;
     changed =
       (await drop(

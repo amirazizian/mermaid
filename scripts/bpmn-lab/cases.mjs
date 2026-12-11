@@ -1,7 +1,7 @@
 /** Finds the defects of a diagram, and turns one into a small case that shows it. */
 import { parse, write } from './model.mjs';
 import { MISLEADING, UNREADABLE } from './measure.mjs';
-import { shrink } from './shrink.mjs';
+import { shrink, surroundings } from './shrink.mjs';
 
 export const HARD = [...MISLEADING, ...UNREADABLE];
 
@@ -63,21 +63,47 @@ export const isTidy = (model) => {
   });
 };
 
-/** Shrinks a model for as long as it has the defect named `key`, or fails to draw as `failure`. */
-export const shrinkTo = (lab, model, { key, kind, failure }, budget) => {
+/** Whether a smaller version of `model` is one and has the defect, or fails to draw as it does. */
+const stillHas = (lab, model, { key, kind, failure }) => {
   const tidy = isTidy(model);
-  return shrink(
-    model,
-    async (candidate) => {
-      if (!isValid(candidate) || (tidy && !isTidy(candidate))) {
-        return false;
-      }
-      const found = await inspect(lab, candidate, kind ? [kind] : HARD);
-      return failure ? found.failure === failure : found.defects.some((d) => d.key === key);
-    },
-    { budget }
-  );
+  return async (candidate) => {
+    if (!isValid(candidate) || (tidy && !isTidy(candidate))) {
+      return false;
+    }
+    const found = await inspect(lab, candidate, kind ? [kind] : HARD);
+    return failure ? found.failure === failure : found.defects.some((d) => d.key === key);
+  };
 };
+
+/** Shrinks a model for as long as it has the defect named `key`, or fails to draw as `failure`. */
+export const shrinkTo = (lab, model, defect, limits) =>
+  shrink(model, stillHas(lab, model, defect), limits);
+
+/**
+ * The surroundings of a defect that still show it, the least first. Drawing takes a hundred times
+ * as long for a large diagram as for a small one, so this comes before taking out single elements.
+ */
+export async function* cutsTo(lab, model, defect, { until = Infinity } = {}) {
+  const ends = (defect.flows ?? []).map((i) => model.flows[i]).flatMap((f) => [f.from, f.to]);
+  const holds = stillHas(lab, model, defect);
+  for (const part of surroundings(model, [...ends, ...(defect.shapes ?? [])])) {
+    if (Date.now() >= until) {
+      return;
+    }
+    if (await holds(part)) {
+      yield part;
+    }
+  }
+}
+
+/** The defect as it is named in a version of the model with fewer flows. */
+export const within = (defect, model, part) => ({
+  ...defect,
+  flows: defect.flows.map((i) => {
+    const f = model.flows[i];
+    return part.flows.findIndex((g) => g.from === f.from && g.to === f.to && g.kind === f.kind);
+  }),
+});
 
 /**
  * A rough description of a defect, the same for cases that are likely one bug: what the flows

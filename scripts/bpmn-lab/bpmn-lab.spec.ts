@@ -2,13 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseBpmn } from '../../packages/mermaid/src/diagrams/bpmn/parser/bpmn.parser.js';
-import { anonymise, assertAnonymous, FILLERS } from './anonymise.mjs';
+import { anonymise, assertAnonymous, FILLERS, mixedFiller, sameFiller } from './anonymise.mjs';
 import { isTidy } from './cases.mjs';
 import { generateDocument } from './document.mjs';
 import { generate } from './generate.mjs';
 import { flowEnds, parse, useParser, write } from './model.mjs';
 import { mutate } from './mutate.mjs';
-import { shrink } from './shrink.mjs';
+import { shrink, surroundings } from './shrink.mjs';
 
 const samples = path.resolve(__dirname, '../../e2e/platform/dev-diagrams/diagrams/bpmn');
 const files = readdirSync(samples).filter((f) => f.endsWith('.mmd'));
@@ -156,7 +156,51 @@ describe('isTidy', () => {
   });
 });
 
+describe('mixedFiller', () => {
+  it('gives each text one letter, whatever the text was', () => {
+    const model = generate(5, { min: 30 });
+    const other = {
+      ...model,
+      nodes: model.nodes.map((n) => (n.label ? { ...n, label: 'Ab 1' } : n)),
+    };
+    const letters = (m: typeof model) =>
+      anonymise(m, mixedFiller(7)).model.nodes.map((n) => n.label && sameFiller(n.label));
+    expect(new Set(letters(model)).size).toBeGreaterThan(2);
+    expect(letters(other)).toEqual(letters(model));
+  });
+
+  it('is kept when an anonymous diagram is numbered again', () => {
+    const { model, text } = anonymise(generate(5, { min: 30 }), mixedFiller(7));
+    expect(anonymise(model, sameFiller).text).toBe(text);
+  });
+});
+
+describe('surroundings', () => {
+  const model = parse(
+    'bpmn-beta LR\n  pool p "P"\n' +
+      ['a', 'b', 'c', 'd', 'e'].map((id) => `    task ${id} "${id}"\n`).join('') +
+      '  a --> b --> c --> d --> e\n'
+  );
+
+  it('grows by one flow at a time and leaves the whole diagram out', () => {
+    const parts = [...surroundings(model, ['c'])].map((part) => part.nodes.map((n) => n.id));
+    expect(parts).toEqual([
+      ['p', 'c'],
+      ['p', 'b', 'c', 'd'],
+    ]);
+  });
+});
+
 describe('shrink', () => {
+  it('starts nothing once its time is over', async () => {
+    const model = generate(3);
+    const { model: same, spent } = await shrink(model, () => Promise.resolve(true), {
+      until: Date.now() - 1,
+    });
+    expect(same).toBe(model);
+    expect(spent).toBe(0);
+  });
+
   it('keeps only what the property needs', async () => {
     const model = generate(3, { min: 30 });
     const { from, to } = model.flows[5];
