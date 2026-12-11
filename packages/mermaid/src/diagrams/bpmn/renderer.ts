@@ -7,7 +7,11 @@ import { turnBracketsToTheirElements } from '../../rendering-util/rendering-elem
 import { setupViewPortForSVG } from '../../rendering-util/setupViewPortForSVG.js';
 import type { LayoutData } from '../../rendering-util/types.js';
 import utils from '../../utils.js';
-import { avoidCaptionCrossings, keepCaptionRoomBeside } from './captionPlacement.js';
+import {
+  avoidCaptionCrossings,
+  keepCaptionRoomBeside,
+  placeCaptionsAsLaidOut,
+} from './captionPlacement.js';
 import { decorateFlows } from './flowDecorations.js';
 import { clearGroupTitles, drawSpanningGroups } from './spanningGroups.js';
 
@@ -62,6 +66,7 @@ async function drawSubprocessContents(diag: any, svg: any, id: string, conf: any
     group.append('g');
     await render(data, group);
     turnBracketsToTheirElements(group.node(), data.nodes);
+    placeCaptionsAsLaidOut(group.node(), data.nodes);
     group.selectAll(`[data-id="${DEFAULT_LANE}"], [id="${contentId}-${DEFAULT_LANE}"]`).remove();
     const element = group.node() as SVGGElement;
     // Measured from what is drawn, so the lane's empty band is left out.
@@ -167,6 +172,7 @@ export const draw = async function (_text: string, id: string, _version: string,
   );
   await render(data4Layout, svg);
   turnBracketsToTheirElements(svg.node(), data4Layout.nodes);
+  placeCaptionsAsLaidOut(svg.node(), data4Layout.nodes);
   placeSubprocessContents(svg, contents);
   avoidCaptionCrossings(svg.node());
   clearGroupTitles(svg.node());

@@ -615,10 +615,19 @@ export function placeNotesLast(
   };
 
   // Room first, for each note that finds no place, while every line is as the passes left it.
+  // A note that finds one stands there already, so that the notes after it see it where it will
+  // be: two notes of one element would otherwise both take the place nearest it.
   const across = direction === 'LR' || direction === 'RL' ? 'y' : 'x';
   const [near, far] = across === 'y' ? (['top', 'bottom'] as const) : (['left', 'right'] as const);
   for (const line of lines) {
-    if (room && !search(line)) {
+    if (!room) {
+      break;
+    }
+    const place = search(line);
+    if (place) {
+      line.note.x = place.x;
+      line.note.y = place.y;
+    } else {
       makeRoomFor(line);
     }
   }

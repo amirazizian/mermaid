@@ -11,6 +11,8 @@ import {
 } from './geometry.js';
 import type { RectBounds } from './geometry.js';
 import { buildLaneModel } from '../lanes.js';
+import { captionBoxOf } from '../captionsLast.js';
+import { endpointRectOf } from './endpointClip.js';
 
 const EPS = 1e-3;
 const MARKER_CLEARANCE_LENGTH = 10;
@@ -162,7 +164,10 @@ export function anchorLabelsToPolyline(edges: Edge[], nodeByIdMap: Map<string, N
     if (n.isEdgeLabel) {
       continue;
     }
-    const rect = rectOfNodeBounds(n);
+    // A node whose caption the layout has placed takes up its drawn shape and that caption, not
+    // the room its box keeps round the shape for the caption.
+    const caption = n.metadata?.captionAt ? captionBoxOf(n) : undefined;
+    const rect = caption ? endpointRectOf(n) : rectOfNodeBounds(n);
     if (!rect) {
       continue;
     }
@@ -170,6 +175,9 @@ export function anchorLabelsToPolyline(edges: Edge[], nodeByIdMap: Map<string, N
       nodeId: n.id,
       rect,
     });
+    if (caption) {
+      foreignNodeRects.push({ nodeId: n.id, rect: caption });
+    }
   }
 
   // Inflation margin for foreign-edge / foreign-node proximity. The layout

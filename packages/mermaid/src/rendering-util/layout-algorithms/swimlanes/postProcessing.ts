@@ -40,6 +40,8 @@ import { isLaneIn } from './lanes.js';
 import { clearAnchoredOverlaps, pinAnchoredNodes, squareAnchoredEdges } from './anchoredNodes.js';
 import { straightenAlignedCrossLaneEdges } from './direction/alignedEdgeStraightening.js';
 import { placeNotesLast } from './notePlacement.js';
+import { placeCaptionsLast } from './captionsLast.js';
+import { placeLabelsLast } from './labelsLast.js';
 import { alignTerminalLegsToPorts } from './direction/terminalLegAlignment.js';
 export { validateSwimlanesLayout } from './direction/validation.js';
 
@@ -70,6 +72,8 @@ function anchorLabelsOfDeclaredShapes(
     anchorLabelsToPolyline(layout.edges ?? [], nodeByIdMap);
     // A label of a flow between participants that found no good place gets room made for it.
     placeLabelsBetweenParticipants(layout, direction);
+    // A label still on a line, a shape or a text takes a clean place on its line, or room for one.
+    placeLabelsLast(layout, nodeByIdMap);
   }
 }
 
@@ -232,6 +236,9 @@ export function postProcessSwimlaneLayout(layout: LayoutData, direction?: string
   // Last, so that no pass after it can bring back what it takes out.
   repairMisleadingRoutes(edges, nodeByIdMap, direction);
   pinParticipantEnds(edges, nodeByIdMap);
+  // The texts written outside their elements, last and in one order: captions, then the labels
+  // of flows and of messages, then notes, each keeping clear of what was placed before it.
+  placeCaptionsLast(layout, nodeByIdMap);
   anchorLabelsOfDeclaredShapes(layout, nodeByIdMap, contentNodes, direction);
   // Notes last, against the final shapes, texts and routes, each line one straight stroke.
   placeNotesLast(layout, nodeByIdMap, direction);

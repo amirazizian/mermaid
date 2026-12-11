@@ -47,7 +47,7 @@ export async function bpmnGateway<T extends SVGGraphicsElement>(
     : GATEWAY_SIZE;
 
   if (hasLabel) {
-    positionLabelBelow(label, bbox, half + LABEL_GAP + bbox.height / 2);
+    positionLabelBelow(label, bbox, half + LABEL_GAP + bbox.height / 2, node);
   }
 
   reserveBounds(shapeSvg, node, totalWidth, totalHeight, {

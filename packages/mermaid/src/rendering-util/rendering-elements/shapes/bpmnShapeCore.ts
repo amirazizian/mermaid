@@ -61,11 +61,23 @@ export interface LabelBox {
   left?: number;
 }
 
+/**
+ * Draws a label centred `centerY` below the middle of its shape. Given the node, the label is a
+ * caption written outside the shape: its size and place are kept in `metadata.caption`, so that
+ * the layout can place it against the final picture.
+ */
 export const positionLabelBelow = (
   label: D3Selection<SVGGElement>,
   bbox: LabelBox,
-  centerY: number
+  centerY: number,
+  node?: Node
 ) => {
+  if (node) {
+    node.metadata = {
+      ...(node.metadata ?? {}),
+      caption: { width: bbox.width, height: bbox.height, y: centerY },
+    };
+  }
   const originX = (bbox.x ?? 0) - (bbox.left ?? 0);
   const originY = (bbox.y ?? 0) - (bbox.top ?? 0);
   label.attr(

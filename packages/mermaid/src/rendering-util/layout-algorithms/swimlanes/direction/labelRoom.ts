@@ -15,6 +15,7 @@ import {
   segmentBoundsOverlapRect,
 } from './geometry.js';
 import { isParticipant } from './separateParticipants.js';
+import { captionBoxOf } from '../captionsLast.js';
 
 /** Room between a label and its line, a neighbouring label, and the participants. */
 const PAD = 6;
@@ -102,8 +103,12 @@ function isWellPlaced(label: Node, own: Point[], nodes: Node[], routes: Map<stri
     touches(own, AT_LINE) &&
     ![...routes.values()].some((points) => points !== own && touches(points, 0)) &&
     !nodes.some((node) => {
-      const other = node !== label && !node.isGroup ? rectOfNodeBounds(node) : undefined;
-      return other && rectsOverlap(box, other);
+      if (node === label || node.isGroup) {
+        return false;
+      }
+      const other = rectOfNodeBounds(node);
+      const caption = node.metadata?.captionAt ? captionBoxOf(node) : undefined;
+      return [other, caption].some((rect) => rect !== undefined && rectsOverlap(box, rect));
     })
   );
 }

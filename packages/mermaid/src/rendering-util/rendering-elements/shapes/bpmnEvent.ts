@@ -117,7 +117,7 @@ export async function renderBpmnEvent<T extends SVGGraphicsElement>(
     : EVENT_DIAMETER;
 
   if (hasLabel) {
-    positionLabelBelow(label, bbox, radius + LABEL_GAP + bbox.height / 2);
+    positionLabelBelow(label, bbox, radius + LABEL_GAP + bbox.height / 2, node);
   }
 
   reserveBounds(shapeSvg, node, totalWidth, totalHeight, {

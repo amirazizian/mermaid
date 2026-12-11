@@ -8,6 +8,7 @@ import {
   keepCaptionRoomBeside,
   isCrossed,
   placeCaption,
+  placeCaptionsAsLaidOut,
 } from './captionPlacement.js';
 
 // A 36 px event at the origin with a 60 x 16 caption under it, 6 px down.
@@ -157,5 +158,36 @@ describe('avoidCaptionCrossings', () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.innerHTML = '<g class="edgePaths"><path d="M0,0L10,0"/></g>';
     expect(() => avoidCaptionCrossings(svg)).not.toThrow();
+  });
+});
+
+describe('placeCaptionsAsLaidOut', () => {
+  const drawn = () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.innerHTML =
+      '<g class="node" id="d-start"><g class="label" transform="translate(-30, 24)"></g></g>' +
+      '<g class="node" id="d-end"><g class="label" transform="translate(-30, 24)"></g></g>';
+    return svg;
+  };
+  const transformOf = (svg: SVGSVGElement, id: string) =>
+    svg.querySelector(`[id="${id}"] > g.label`)!.getAttribute('transform');
+
+  it('moves a caption from under its shape to where the layout placed it', () => {
+    const svg = drawn();
+    placeCaptionsAsLaidOut(svg, [
+      {
+        domId: 'd-start',
+        metadata: {
+          caption: { width: 60, height: 16, y: 32 },
+          captionAt: { x: 54, y: 0, place: 'right' },
+        },
+      },
+    ]);
+    expect(transformOf(svg, 'd-start')).toBe('translate(24, -8)');
+    expect(svg.querySelector('[id="d-start"] > g.label')!.getAttribute('data-caption-laid')).toBe(
+      'right'
+    );
+    // A node the layout placed no caption for is drawn as the shape drew it.
+    expect(transformOf(svg, 'd-end')).toBe('translate(-30, 24)');
   });
 });

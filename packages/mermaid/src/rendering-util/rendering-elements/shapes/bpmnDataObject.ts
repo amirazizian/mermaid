@@ -66,7 +66,7 @@ export async function bpmnDataObject<T extends SVGGraphicsElement>(
   const totalWidth = Math.max(DATA_WIDTH, hasLabel ? measured.width : 0);
 
   if (hasLabel) {
-    positionLabelBelow(label, bbox, DATA_HEIGHT / 2 + LABEL_GAP + bbox.height / 2);
+    positionLabelBelow(label, bbox, DATA_HEIGHT / 2 + LABEL_GAP + bbox.height / 2, node);
   }
   reserveBounds(shapeSvg, node, totalWidth, totalHeight, {
     width: DATA_WIDTH,

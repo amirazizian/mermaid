@@ -12,6 +12,7 @@ import {
 import type { Point, RectBounds } from './geometry.js';
 import type { Node } from '../../../types.js';
 import { readAnchor } from '../anchoredNodes.js';
+import { captionBoxOf } from '../captionsLast.js';
 import {
   assignSides,
   CAPTION_VERTEX_COST,
@@ -645,8 +646,10 @@ export function obstaclesOf(nodeByIdMap: Map<string, any>): Obstacle[] {
       continue;
     }
     const shape = endpointRectOf(node) ?? box;
-    const captionBand =
-      box.bottom - shape.bottom > 1
+    // A caption the layout has placed is where it was placed; another is in the band under it.
+    const captionBand = node.metadata?.captionAt
+      ? captionBoxOf(node)
+      : box.bottom - shape.bottom > 1
         ? { left: box.left, right: box.right, top: shape.bottom, bottom: box.bottom }
         : undefined;
     obstacles.push({ id, shape, ...(captionBand ? { text: captionBand } : {}) });

@@ -1,5 +1,10 @@
 /**
- * Moves a caption off whatever it is drawn on.
+ * Draws each caption where the layout placed it, and moves a caption the layout could not place
+ * off whatever it is drawn on.
+ *
+ * The layout places every caption written outside its shape against the final picture, and makes
+ * room where none is free (`placeCaptionsLast`); `placeCaptionsAsLaidOut` draws it there. What
+ * follows is the safety net for a caption the layout left where the shape writes it.
  *
  * Events, gateways, data objects and data stores write their name under the shape. A flow
  * that leaves such a shape from its bottom side, or passes beside it, would run through the
@@ -289,6 +294,37 @@ const translateOf = (element: Element): [number, number] => {
 
 const area = (box: Box) => width(box) * height(box);
 
+interface LaidOutNode {
+  domId?: string;
+  metadata?: Record<string, unknown>;
+}
+
+/**
+ * Moves each caption to the place the layout gave it (`metadata.captionAt`, its middle measured
+ * from the node's), from under its shape, where the shape drew it, and names the place in
+ * `data-caption-laid`. `avoidCaptionCrossings` moves it again only if it is drawn on something.
+ */
+export function placeCaptionsAsLaidOut(
+  root: Element | null | undefined,
+  nodes: readonly LaidOutNode[]
+): void {
+  for (const node of nodes) {
+    const at = node.metadata?.captionAt as { x: number; y: number; place: string } | undefined;
+    const caption = node.metadata?.caption as { y: number } | undefined;
+    if (!at || !caption || !node.domId) {
+      continue;
+    }
+    const element = root?.querySelector(`[id="${node.domId}"]`);
+    const label = element?.querySelector(':scope > g.label');
+    if (!label) {
+      continue;
+    }
+    const [x, y] = translateOf(label);
+    label.setAttribute('transform', `translate(${x + at.x}, ${y + at.y - caption.y})`);
+    label.setAttribute('data-caption-laid', at.place);
+  }
+}
+
 /**
  * Moves every caption in a rendered BPMN diagram that is drawn on a line, a shape, a frame's
  * border, a lane border or another text. It measures the drawing, so it is a no-op where
@@ -352,6 +388,8 @@ export function avoidCaptionCrossings(svg: SVGSVGElement | null): void {
     const label = node.querySelector(':scope > g.label');
     const shape = shapes.get(node);
     const caption = label && texts.get(label);
+    // A caption the layout placed and that is free there stays: it moves only if something was
+    // drawn on it afterwards.
     if (!label || !shape || !caption) {
       continue;
     }
