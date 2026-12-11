@@ -4,7 +4,7 @@ type LayoutNode = NonNullable<LayoutData['nodes']>[number] & { swimlaneContentTo
 
 export const PARTICIPANT_GAP = 36;
 
-const isParticipant = (node: LayoutNode): boolean =>
+export const isParticipant = (node: LayoutNode): boolean =>
   Boolean(node.isGroup) &&
   !node.parentId &&
   (node as { metadata?: { laneRole?: string } }).metadata?.laneRole === 'pool';

@@ -24,7 +24,7 @@
  *   bends             bends beyond 4 in one flow, summed
  *   aroundOwnEnd      a flow loops round, or comes back past, the shape it starts or ends at
  *   hugsShape         a flow runs along another shape's side within 6px
- *   labelAway         a flow label more than ~8px off its own line
+ *   labelAway         a flow label more than 8px from its own line: neither on it nor beside it
  *   labelOnBorder     a flow label across a lane or pool border
  *   envelopeOnLine    a message envelope on another flow, a text or a shape
  *   crossing          two flows cross (counted, not always avoidable)

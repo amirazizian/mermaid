@@ -312,10 +312,16 @@ export function measure(flowEnds) {
   for (const t of texts.filter((x) => x.kind === 'flowLabel')) {
     const f = flows.find((x) => x.id === t.owner);
     if (f) {
-      const cx = (t.box.l + t.box.r) / 2;
-      const cy = (t.box.t + t.box.b) / 2;
-      const d = Math.min(...f.pts.map((p) => Math.hypot(p.x - cx, p.y - cy)));
-      if (d > Math.max(12, (t.box.b - t.box.t) / 2 + 8)) {
+      // On its line, or right beside it.
+      const d = Math.min(
+        ...f.pts.map((p) =>
+          Math.hypot(
+            Math.max(t.box.l - p.x, 0, p.x - t.box.r),
+            Math.max(t.box.t - p.y, 0, p.y - t.box.b)
+          )
+        )
+      );
+      if (d > 8) {
         add('labelAway', `label of ${t.owner} is ${Math.round(d)}px off its line`, { flows: [f] });
       }
     }

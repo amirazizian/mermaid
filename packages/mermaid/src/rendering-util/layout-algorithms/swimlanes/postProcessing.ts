@@ -32,6 +32,7 @@ import { simplifyDetouredEdges } from './direction/detourSimplification.js';
 import { rerouteDetouredEdges } from './direction/detourRerouting.js';
 import { pinParticipantEnds, repairMisleadingRoutes } from './direction/routeRepair.js';
 import { anchorLabelsToPolyline } from './direction/labelAnchoring.js';
+import { placeLabelsBetweenParticipants } from './direction/labelRoom.js';
 import { straightenCollinearSiblingDetours } from './direction/siblingSharedFaceRouting.js';
 import { nudgeSharedInteriorSubpaths } from './direction/sharedTrackNudging.js';
 import { settleArtifacts } from './artifactPlacement.js';
@@ -59,12 +60,15 @@ function alignTerminalLegsAndRefresh(edges: Edge[], nodeByIdMap: Map<string, Nod
  * earlier passes gave it.
  */
 function anchorLabelsOfDeclaredShapes(
-  edges: Edge[],
+  layout: LayoutData,
   nodeByIdMap: Map<string, Node>,
-  nodes: Node[]
+  nodes: Node[],
+  direction?: string
 ): void {
   if (anyNodeDeclaresEndpointProfile(nodes)) {
-    anchorLabelsToPolyline(edges, nodeByIdMap);
+    anchorLabelsToPolyline(layout.edges ?? [], nodeByIdMap);
+    // A label of a flow between participants that found no good place gets room made for it.
+    placeLabelsBetweenParticipants(layout, direction);
   }
 }
 
@@ -227,7 +231,7 @@ export function postProcessSwimlaneLayout(layout: LayoutData, direction?: string
   // Last, so that no pass after it can bring back what it takes out.
   repairMisleadingRoutes(edges, nodeByIdMap, direction);
   pinParticipantEnds(edges, nodeByIdMap);
-  anchorLabelsOfDeclaredShapes(edges, nodeByIdMap, contentNodes);
+  anchorLabelsOfDeclaredShapes(layout, nodeByIdMap, contentNodes, direction);
 
   // A lane that holds lanes is framed round them once every route is final.
   frameLaneSets(layout, direction);

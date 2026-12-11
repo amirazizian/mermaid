@@ -251,6 +251,9 @@ const textOf = (label: Element) =>
 const TEXTS =
   'g.edgeLabel, g.node > g.label, g.node > g.bpmn-frame-title, g.cluster g.cluster-label, .bpmn-spanning-group text';
 
+/** A label this near its line, on screen, is at it. */
+const LABEL_AT_LINE = 8;
+
 function drawMessageEnvelopes(svg: SVGSVGElement): void {
   const paths = [
     ...svg.querySelectorAll<SVGPathElement>(
@@ -312,7 +315,24 @@ function drawMessageEnvelopes(svg: SVGSVGElement): void {
       width: labelBox.right - labelBox.left,
       height: labelBox.bottom - labelBox.top,
     };
-    const choice = placeEnvelope(samples, STEP, size, labelSize, isFree, labelBox) ?? {
+    // A label that is at its line and on nothing stays where the layout set it.
+    const atLine = (box: Rect) =>
+      samples.some(
+        (point) =>
+          point.x > box.left - LABEL_AT_LINE &&
+          point.x < box.right + LABEL_AT_LINE &&
+          point.y > box.top - LABEL_AT_LINE &&
+          point.y < box.bottom + LABEL_AT_LINE
+      );
+    const stays = labelBox !== undefined && atLine(labelBox) && isFree(labelBox);
+    const choice = placeEnvelope(
+      samples,
+      STEP,
+      size,
+      stays ? undefined : labelSize,
+      isFree,
+      labelBox
+    ) ?? {
       envelope: samples[Math.floor(samples.length / 2)],
     };
     placed.push(boxAround(choice.envelope, size.width, size.height));

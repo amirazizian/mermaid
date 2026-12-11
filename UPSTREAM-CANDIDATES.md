@@ -22,6 +22,8 @@ upstream separately. One line each: commit, area, what was wrong.
 - (with `scripts/bpmn-lab/`) swimlanes `phase3.ordering.ts`: the upward sweep handed the rows above and below to `transposeImprove` the wrong way round, so it counted no crossing and swapped nothing; and the last sweep's order was taken even where an earlier one had fewer crossings. This one affects plain swimlanes too.
 - (with `scripts/bpmn-lab/`) swimlanes `lineUpWithFlow.ts` / `phase4.coordinates.ts`: every row was centred in its lane by itself, which put a step off to the side of the one it follows; with `laneLayering: 'branches'` (BPMN) steps now stand in line along the longest way, and the lane grows where needed. Replaces `straightenChains`.
 - (with `scripts/bpmn-lab/`) swimlanes `direction/routeRepair.ts`: two edges that cross and run closely side by side are drawn apart, and a message from a participant passes over a caption rather than through a flow.
+- (with `scripts/bpmn-lab/`) swimlanes `makeRoom.ts`, `direction/labelRoom.ts`: the label of a flow between two pools had no room kept for it and stayed on its task where its line left none; the gap between the pools now grows to hold such labels, each on or beside its line. `diagrams/bpmn/flowDecorations.ts` no longer moves a label that is at its line and on nothing.
+- (with `scripts/bpmn-lab/`) swimlanes `artifactPlacement.ts`: a note moved off a shape could end where its line had to loop round it to reach the bracket, or on a flow; places from which the line is straight or turns once are preferred, a note in its lane is taken off a flow, and room is made at the nearest free line beside the host, not only at the lane's far border.
 
 ## Before merging to the main branch
 

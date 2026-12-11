@@ -1,0 +1,24 @@
+bpmn-beta LR
+  pool shop "Shop"
+    lane sales "Sales"
+      start order "Order received"
+      user task check "Check the order"
+      xor ok "In stock?"
+      user task confirm "Confirm the order"
+      user task decline "Decline the order"
+      end done "Order handled"
+      note hint "Orders above the credit limit of the customer are checked by a second person before they are confirmed"
+  pool buyer "Buyer"
+  order --> check
+  check --> ok
+  ok f1@--> confirm
+  f1@{ label: "yes" }
+  ok f2@--> decline
+  f2@{ label: "no" }
+  confirm --> done
+  decline --> done
+  confirm f3@-.-> buyer
+  f3@{ label: "POST orderConfirmationNotificationRequest", message: initiating }
+  decline f4@-.-> buyer
+  f4@{ label: "POST orderRejectionNotificationRequest", message: initiating }
+  hint ... check
