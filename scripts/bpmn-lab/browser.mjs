@@ -104,12 +104,16 @@ export async function openLab(size = 1, { timeout = 60_000, bundle = BUILT } = {
     size,
     /**
      * Draws `text` and returns `{ issues }` or `{ error }`. With the diagram's model, flows are
-     * held to the ends they are declared with and issues name the model's ids.
+     * held to the ends they are declared with and issues name the model's ids. `probe`, a
+     * function run in the page with `probeArg` once the diagram is measured, adds what it returns
+     * as `probed`, and `ms` says how long the drawing took.
      */
-    async check(text, model) {
+    async check(text, model, probe, probeArg) {
       try {
         return await onPage(async (page) => {
+          const started = Date.now();
           const error = await draw(page, text);
+          const ms = Date.now() - started;
           if (error) {
             return { error };
           }
@@ -121,7 +125,9 @@ export async function openLab(size = 1, { timeout = 60_000, bundle = BUILT } = {
               issue.shapes = issue.shapes.map((id) => names.get(id) ?? id);
             }
           }
-          return { issues };
+          return probe
+            ? { issues, ms, probed: await page.evaluate(probe, probeArg) }
+            : { issues, ms };
         });
       } catch (error) {
         return { error: String(error?.message ?? error) };

@@ -39,6 +39,7 @@ import { settleArtifacts } from './artifactPlacement.js';
 import { isLaneIn } from './lanes.js';
 import { clearAnchoredOverlaps, pinAnchoredNodes, squareAnchoredEdges } from './anchoredNodes.js';
 import { straightenAlignedCrossLaneEdges } from './direction/alignedEdgeStraightening.js';
+import { placeNotesLast } from './notePlacement.js';
 import { alignTerminalLegsToPorts } from './direction/terminalLegAlignment.js';
 export { validateSwimlanesLayout } from './direction/validation.js';
 
@@ -232,6 +233,8 @@ export function postProcessSwimlaneLayout(layout: LayoutData, direction?: string
   repairMisleadingRoutes(edges, nodeByIdMap, direction);
   pinParticipantEnds(edges, nodeByIdMap);
   anchorLabelsOfDeclaredShapes(layout, nodeByIdMap, contentNodes, direction);
+  // Notes last, against the final shapes, texts and routes, each line one straight stroke.
+  placeNotesLast(layout, nodeByIdMap, direction);
 
   // A lane that holds lanes is framed round them once every route is final.
   frameLaneSets(layout, direction);

@@ -102,7 +102,24 @@ export function measure(flowEnds) {
     }
     const end = path.getPointAtLength(len).matrixTransform(ctm);
     pts.push({ x: end.x, y: end.y });
-    flows.push({ id: path.getAttribute('data-id'), pts, len: len * ctm.a });
+    // A line with an arrowhead or a ring at an end is drawn short of its shape by the marker's
+    // length, which the marker covers.
+    const gapAt = (attribute) => {
+      const marker = path.getAttribute(attribute) ?? '';
+      return (
+        (marker.includes('hollowCircle')
+          ? 8
+          : marker.includes('point') || marker.includes('openArrow')
+            ? 4
+            : 0) * ctm.a
+      );
+    };
+    flows.push({
+      id: path.getAttribute('data-id'),
+      pts,
+      len: len * ctm.a,
+      gaps: [gapAt('marker-start'), gapAt('marker-end')],
+    });
   }
   /** What an issue with a text is about: the flows given, and the text's own flow or shape. */
   const aboutText = (t, ...others) => ({
@@ -128,6 +145,25 @@ export function measure(flowEnds) {
         ? Math.hypot(dx, dy) < 1
         : dx < 1 && dy < 1;
   };
+  // How far a point lies outside the drawn outline of a shape, along the outline's normal: a
+  // diamond's sides, a circle, or a box. Negative inside.
+  const outsideBy = (s, p) => {
+    const rx = (s.box.r - s.box.l) / 2;
+    const ry = (s.box.b - s.box.t) / 2;
+    const dx = Math.abs(p.x - (s.box.l + s.box.r) / 2);
+    const dy = Math.abs(p.y - (s.box.t + s.box.b) / 2);
+    if (s.outline === 'diamond' && rx > 0 && ry > 0) {
+      return ((dx / rx + dy / ry - 1) * rx * ry) / Math.hypot(rx, ry);
+    }
+    if (s.outline === 'circle') {
+      return Math.hypot(dx, dy) - Math.min(rx, ry);
+    }
+    const ox = dx - rx;
+    const oy = dy - ry;
+    return ox > 0 || oy > 0 ? Math.hypot(Math.max(ox, 0), Math.max(oy, 0)) : Math.max(ox, oy);
+  };
+  // A flow's tip meets its shape when it lies on the drawn outline or inside it, within this.
+  const TIP_REACH = 4;
   const indexOf = (f) => Number(f.id.slice('bpmn-edge-'.length));
   const declaredOf = (f) => flowEnds?.[indexOf(f)];
 
@@ -156,12 +192,12 @@ export function measure(flowEnds) {
       : new Set([...near(first), ...near(last)]);
     if (declared) {
       // A flow drawn to a place other than its own shape reads as another flow.
-      for (const [tip, ids] of [
-        [first, declared.from],
-        [last, declared.to],
+      for (const [tip, ids, gap] of [
+        [first, declared.from, f.gaps[0]],
+        [last, declared.to, f.gaps[1]],
       ]) {
         const own = named(ids);
-        if (own.length && !own.some((s) => near(tip).includes(s))) {
+        if (own.length && !own.some((s) => outsideBy(s, tip) <= TIP_REACH + gap)) {
           add('endOff', `${f.id} does not meet ${own[0].id}`, { flows: [f], shapes: [own[0]] });
         }
       }

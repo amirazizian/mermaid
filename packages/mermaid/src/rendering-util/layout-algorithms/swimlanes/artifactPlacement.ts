@@ -58,7 +58,7 @@ const holds = (outer: RectBounds, inner: RectBounds) =>
   inner.bottom <= outer.bottom;
 
 /** The lane a node sits in. */
-function laneOf(
+export function laneOf(
   node: Node,
   byId: Map<string, Node>,
   isLane: (group: Node) => boolean

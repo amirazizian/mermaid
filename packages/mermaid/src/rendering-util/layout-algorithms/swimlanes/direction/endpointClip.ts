@@ -762,6 +762,21 @@ function hostOfAttached(node: any, nodeByIdMap: Map<string, any>): RectBounds | 
   return host && !host.isGroup ? endpointRectOf(host) : undefined;
 }
 
+/** Whether an edge is a note's line: one end a note stood off the element at the other. */
+function joinsANote(edge: RoutedEdge, nodeByIdMap: Map<string, any>): boolean {
+  return [
+    [edge.start, edge.end],
+    [edge.end, edge.start],
+  ].some(([noteId, hostId]) => {
+    const note = noteId ? nodeByIdMap.get(noteId) : undefined;
+    const face = note?.metadata?.attachFace;
+    const anchor = readAnchor(note);
+    return (
+      (face === 'left' || face === 'right') && Boolean(anchor?.gap) && anchor?.hostId === hostId
+    );
+  });
+}
+
 export const labelNodeIdOf = (edge: RoutedEdge) =>
   `edge-label-${edge.start}-${edge.end}-${edge.id}`;
 
@@ -785,7 +800,8 @@ export function meetDiamondsAtTheirVertex(edges: unknown[], nodeByIdMap: Map<str
       continue;
     }
     routed.push(candidate);
-    if (candidate.start === candidate.end) {
+    // A note's line is drawn last, as one straight stroke to the outline (see notePlacement.ts).
+    if (candidate.start === candidate.end || joinsANote(candidate, nodeByIdMap)) {
       continue;
     }
     for (const atStart of [true, false]) {

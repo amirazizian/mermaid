@@ -55,7 +55,9 @@ describe('a note beside a gateway', () => {
     const gateway = find(layout, 'gw');
     const neighbour = find(layout, 'before');
 
-    expect(right(note)).toBeLessThanOrEqual(left(gateway));
+    // Left of the diamond as drawn: the note's line is drawn last, to the diamond's outline, so
+    // the note may reach into the room the gateway's box keeps round the diamond.
+    expect(right(note)).toBeLessThanOrEqual(gateway.x! - GATEWAY_DIAMOND / 2);
     expect(left(note)).toBeGreaterThanOrEqual(right(neighbour));
   });
 });
