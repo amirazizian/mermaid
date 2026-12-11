@@ -19,6 +19,8 @@
 import type { Edge, LayoutData, Node } from '../../types.js';
 import { laneOf } from './artifactPlacement.js';
 import { readAnchor } from './anchoredNodes.js';
+import { captionBoxOf, captionSizeOf } from './captionBox.js';
+import type { CaptionAt, CaptionPlace } from './captionBox.js';
 import { endpointRectOf } from './direction/endpointClip.js';
 import {
   inflateRect,
@@ -30,6 +32,9 @@ import type { Point, RectBounds } from './direction/geometry.js';
 import { isLaneIn } from './lanes.js';
 import { openRoom } from './makeRoom.js';
 import { strokeEntersRect } from './notePlacement.js';
+
+export { captionBoxOf, captionSizeOf } from './captionBox.js';
+export type { CaptionAt, CaptionPlace } from './captionBox.js';
 
 /** The room between a shape and its caption. */
 const GAP = 6;
@@ -50,16 +55,6 @@ const DETOUR_SLACK = 80;
 /** How far inside its lane a caption stays. */
 const LANE_ROOM = 2;
 
-export type CaptionPlace =
-  | 'below'
-  | 'above'
-  | 'right'
-  | 'left'
-  | 'below-right'
-  | 'below-left'
-  | 'above-right'
-  | 'above-left';
-
 /** How much less a reader expects each place, in px of distance it is worth. */
 const PLACE_BIAS: Record<CaptionPlace, number> = {
   below: 0,
@@ -71,53 +66,6 @@ const PLACE_BIAS: Record<CaptionPlace, number> = {
   'above-right': 26,
   'above-left': 28,
 };
-
-/** What a node says of its caption: its size, and how far under the node's middle it is drawn. */
-interface CaptionSize {
-  width: number;
-  height: number;
-  y: number;
-}
-
-/** Where the layout placed a caption: its middle, measured from the node's, and the place's name. */
-export interface CaptionAt {
-  x: number;
-  y: number;
-  place: CaptionPlace;
-}
-
-const isNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
-
-/** The caption a node writes outside its shape, if it writes one. */
-export function captionSizeOf(node: Node | undefined): CaptionSize | undefined {
-  const caption = node?.metadata?.caption as Partial<CaptionSize> | undefined;
-  return caption &&
-    isNumber(caption.width) &&
-    isNumber(caption.height) &&
-    isNumber(caption.y) &&
-    caption.width > 0 &&
-    caption.height > 0 &&
-    isNumber(node?.x) &&
-    isNumber(node?.y)
-    ? (caption as CaptionSize)
-    : undefined;
-}
-
-/**
- * The box a node's caption is drawn in: where the layout placed it, or under the shape where the
- * shape writes it. Undefined for a node that writes no caption outside its shape.
- */
-export function captionBoxOf(node: Node | undefined): RectBounds | undefined {
-  const caption = captionSizeOf(node);
-  if (!caption) {
-    return undefined;
-  }
-  const at = node!.metadata?.captionAt as CaptionAt | undefined;
-  const dx = at ? at.x : 0;
-  const dy = at ? at.y : caption.y;
-  return rectFromCenterSize(node!.x! + dx, node!.y! + dy, caption.width, caption.height);
-}
 
 interface Candidate {
   place: CaptionPlace;

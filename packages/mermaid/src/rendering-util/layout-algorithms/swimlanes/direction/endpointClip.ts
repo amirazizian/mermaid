@@ -12,7 +12,7 @@ import {
 import type { Point, RectBounds } from './geometry.js';
 import type { Node } from '../../../types.js';
 import { readAnchor } from '../anchoredNodes.js';
-import { captionBoxOf } from '../captionsLast.js';
+import { captionBoxOf } from '../captionBox.js';
 import {
   assignSides,
   BEND_COST,

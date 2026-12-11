@@ -11,7 +11,7 @@ import {
 } from './geometry.js';
 import type { RectBounds } from './geometry.js';
 import { buildLaneModel } from '../lanes.js';
-import { captionBoxOf } from '../captionsLast.js';
+import { captionBoxOf } from '../captionBox.js';
 import { endpointRectOf } from './endpointClip.js';
 
 const EPS = 1e-3;

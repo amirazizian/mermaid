@@ -15,7 +15,7 @@ import {
   segmentBoundsOverlapRect,
 } from './geometry.js';
 import { isParticipant } from './separateParticipants.js';
-import { captionBoxOf } from '../captionsLast.js';
+import { captionBoxOf } from '../captionBox.js';
 
 /** Room between a label and its line, a neighbouring label, and the participants. */
 const PAD = 6;
