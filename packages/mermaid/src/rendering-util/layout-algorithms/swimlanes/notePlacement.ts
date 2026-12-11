@@ -7,11 +7,16 @@
  * along a flow, or end where a flow ends. Here, last, each note's line is drawn afresh. A note
  * whose present place gives a clean stroke stays there; another takes the place round its element
  * from which the stroke costs least: its length, each flow it crosses, and standing with its
- * bracket turned to another element. No stroke runs along a flow or through a shape or a text: a
- * note that has no place to draw one from keeps the place and the line it had.
+ * bracket turned to another element. No stroke runs along a flow or through a shape or a text.
+ * Where no place keeps the full room round the note, one nearer the shapes and texts round it is
+ * taken, then one further from its element; only a note that has no place to draw a stroke from
+ * at all keeps the place and the line it had.
  *
  * A note that finds no clean place is given room beside its element, at the nearest line no shape
- * lies across, and looks again; the room is taken out again when that does not help. All room is
+ * lies across, and looks again; the room is taken out again when that does not help. A note that
+ * is clean where it stands, only nearer the things round it than the full room, is given none, and the
+ * least room that gives a place is tried first, as a note half beside its neighbours needs a part
+ * of its own height only. All room is
  * made before any stroke is drawn, as `openRoom` keeps right angles but would stretch a stroke.
  */
 import type { LayoutData, Node } from '../../types.js';
@@ -26,6 +31,12 @@ import { freeCut, openRoom } from './makeRoom.js';
 
 /** Room kept between a note and the shapes and texts round it. */
 const ROOM = 10;
+/**
+ * The least room a note keeps from the shapes and texts round it, where no place keeps the full
+ * room: none, as the note's box already holds a margin round its text. It stands clear of them,
+ * which is what a reader needs, only nearer than is tidy.
+ */
+const TIGHT_ROOM = 0;
 /** Room kept between a note and the flows round it. */
 const FLOW_ROOM = 8;
 /** How near its element a note may stand, at the least. */
@@ -33,6 +44,8 @@ const NEAREST = 14;
 /** How far from its element a place is looked for, and how far apart the places tried are. */
 const REACH = 300;
 const STEP = 12;
+/** How far a note is looked for when no place within `REACH` gives it a clean stroke. */
+const FAR_REACH = 600;
 /** What each flow a stroke crosses costs, in pixels of length. */
 const CROSSING_COST = 80;
 /** What a stroke from another point than the one nearest the element costs. */
@@ -62,6 +75,8 @@ const FACING_MARGIN = 8;
 const FRAME_SIZE = 600;
 /** Room kept round a note in the room made for it. */
 const ROOM_MARGIN = 2 * ROOM + 8;
+/** The parts of a note's extent tried as room for it, the least first. */
+const ROOM_PARTS = [0.25, 0.5, 0.75, 1];
 
 const DIAMOND_SHAPES = /gateway|diamond|question|decision/;
 
@@ -79,6 +94,17 @@ interface NoteLine {
   host: Node;
   noteIsStart: boolean;
 }
+
+/** How much room a note keeps round it, and how far from its element it may stand. */
+interface Keep {
+  room: number;
+  reach: number;
+}
+
+/** The full room, then the least, then the least further away: each tried when the last fails. */
+const FULL: Keep = { room: ROOM, reach: REACH };
+const TIGHT: Keep = { room: TIGHT_ROOM, reach: REACH };
+const FAR: Keep = { room: TIGHT_ROOM, reach: FAR_REACH };
 
 /** A place for a note, and the stroke from it. */
 interface Place {
@@ -524,16 +550,23 @@ export function placeNotesLast(
   };
 
   /** A note's place at x, y and its stroke, unless it stands on something or has no stroke. */
-  const placeAt = (note: Node, scene: Scene, x: number, y: number, limit = Infinity) => {
+  const placeAt = (
+    note: Node,
+    scene: Scene,
+    x: number,
+    y: number,
+    limit = Infinity,
+    { room, reach }: Keep = FULL
+  ) => {
     const box = boxAt(note, x, y);
     const gap = gapBetween(box, scene.hostRect);
-    if (gap < scene.nearest || gap > REACH || gap >= limit) {
+    if (gap < scene.nearest || gap > reach || gap >= limit) {
       return undefined;
     }
     if (
       (scene.inside && !holds(scene.inside, box)) ||
       (scene.title && rectsOverlap(scene.title, box)) ||
-      scene.solid.some((r) => rectsOverlap(inflateRect(r, ROOM), box))
+      scene.solid.some((r) => rectsOverlap(inflateRect(r, room), box))
     ) {
       return undefined;
     }
@@ -558,11 +591,15 @@ export function placeNotesLast(
     return place;
   };
 
-  /** Where a note is best placed now: where it is, if that is clean, or the cheapest place. */
-  const search = (line: NoteLine) => {
+  /**
+   * Where a note is best placed now: where it is, if that is clean, or the cheapest place. Each
+   * place keeps the room `keep` asks for, and stands within its reach.
+   */
+  const search = (line: NoteLine, keep = FULL) => {
     const { note } = line;
+    const { reach } = keep;
     const scene = sceneOf(line);
-    const here = placeAt(note, scene, note.x!, note.y!);
+    const here = placeAt(note, scene, note.x!, note.y!, Infinity, keep);
     if (here?.clean) {
       return here;
     }
@@ -573,10 +610,10 @@ export function placeNotesLast(
     const hy = (hostRect.top + hostRect.bottom) / 2;
     const xs = new Set<number>();
     const ys = new Set<number>();
-    for (let d = -REACH - w / 2; d <= REACH + w / 2; d += STEP) {
+    for (let d = -reach - w / 2; d <= reach + w / 2; d += STEP) {
       xs.add(Math.round(hx + d));
     }
-    for (let d = -REACH - h / 2; d <= REACH + h / 2; d += STEP) {
+    for (let d = -reach - h / 2; d <= reach + h / 2; d += STEP) {
       ys.add(Math.round(hy + d));
     }
     // In line with the element's sides, and with the bracket over it.
@@ -596,14 +633,14 @@ export function placeNotesLast(
     // Nearest first: a stroke is no shorter than the gap it spans.
     const places = [...xs]
       .flatMap((x) => [...ys].map((y) => ({ x, y, gap: gapBetween(boxAt(note, x, y), hostRect) })))
-      .filter(({ gap }) => gap >= scene.nearest && gap <= REACH)
+      .filter(({ gap }) => gap >= scene.nearest && gap <= reach)
       .sort((a, b) => a.gap - b.gap);
     let best: Place | undefined;
     for (const { x, y, gap } of places) {
       if (best && gap >= best.cost) {
         break;
       }
-      const place = placeAt(note, scene, x, y, best?.cost);
+      const place = placeAt(note, scene, x, y, best?.cost, keep);
       if (place && (!best || place.cost < best.cost)) {
         best = place;
       }
@@ -627,14 +664,17 @@ export function placeNotesLast(
     if (place) {
       line.note.x = place.x;
       line.note.y = place.y;
-    } else {
+    } else if (!isCleanWhereItIs(line)) {
       makeRoomFor(line);
     }
   }
 
   for (const line of lines) {
     pending.delete(line.edge);
-    const place = search(line);
+    // A note that finds no place with the full room round it takes one nearer the things round
+    // it, then one further from its element, rather than keep a line drawn for it before the
+    // flows were final.
+    const place = search(line) ?? search(line, TIGHT) ?? search(line, FAR);
     if (!place) {
       // Keeps the place and the line it had, its last leg led on to the element's outline: the
       // line is no longer taken to a vertex as a flow's would be.
@@ -654,6 +694,16 @@ export function placeNotesLast(
     const stroke = [place.from, { ...place.from }, place.to, { ...place.to }];
     edge.points = noteIsStart ? stroke : stroke.reverse();
     drawn.push({ a: place.from, b: place.to });
+  }
+
+  /**
+   * Whether a note stands clear of every shape and text where it is and has a clean stroke from
+   * there, only nearer them than the full room. Such a note is not given room: room that only
+   * spaces out a note that is already clean makes the drawing larger and nothing better.
+   */
+  function isCleanWhereItIs(line: NoteLine): boolean {
+    const { note } = line;
+    return !!placeAt(note, sceneOf(line), note.x!, note.y!, Infinity, TIGHT)?.clean;
   }
 
   /**
@@ -694,16 +744,25 @@ export function placeNotesLast(
           ).length > 1
       );
     for (const { towards } of sides) {
-      // Found again: the room made on one side may have moved the other.
-      const { cut } = cutTowards(towards);
-      if (comesBackOver(cut)) {
-        continue;
+      // The least room first: a note that stands half beside its neighbours needs a part of its
+      // own extent only, and a whole strip for it would leave most of the strip empty.
+      for (const part of ROOM_PARTS) {
+        // Found again: the room made on one side may have moved the other.
+        const { cut } = cutTowards(towards);
+        if (comesBackOver(cut)) {
+          break;
+        }
+        const strip = Math.ceil(by * part);
+        openRoom(layout, across, cut, strip);
+        const place = search(line);
+        if (place) {
+          // The note stands in its room at once, so that a note after it does not take the room.
+          note.x = place.x;
+          note.y = place.y;
+          return;
+        }
+        openRoom(layout, across, cut + strip - 0.5, -strip);
       }
-      openRoom(layout, across, cut, by);
-      if (search(line)) {
-        return;
-      }
-      openRoom(layout, across, cut + by - 0.5, -by);
     }
   }
 }

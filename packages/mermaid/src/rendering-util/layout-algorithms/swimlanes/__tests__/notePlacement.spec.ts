@@ -173,4 +173,125 @@ describe('placeNotesLast', () => {
 
     expect(copyOf(layout)).toEqual(before);
   });
+  it('gives no room to a note that stands clear of all, only nearer a shape than is tidy', () => {
+    // The wall stands 2 px from the note: no place keeps the full room, but the note is clean
+    // where it is, and room would only make the drawing larger.
+    const host = shape('host', -150, 0);
+    const wall = shape('wall', 60, 0, { width: 40 });
+    const near = note(-22, 0, 120, 60, 'left');
+    const line = edge('note', 'host', [
+      { x: -82, y: 0 },
+      { x: -92, y: 0 },
+      { x: -92, y: 10 },
+      { x: -100, y: 10 },
+    ]);
+    const nodes = [lane(-50, 0, 360, 100), host, wall, near];
+    const before = JSON.stringify(nodes.map((n) => [n.id, n.x, n.y, n.width, n.height]));
+    run(nodes, [line], true);
+
+    expect(JSON.stringify(nodes.map((n) => [n.id, n.x, n.y, n.width, n.height]))).toEqual(before);
+    // Its line is drawn afresh as one straight stroke.
+    expect(line.points).toHaveLength(4);
+    expect(line.points[0].y).toBeCloseTo(line.points.at(-1)!.y);
+  });
+
+  it('draws a stroke from a place nearer a shape than is tidy, rather than keep an old line', () => {
+    const host = shape('host', -150, 0);
+    const wall = shape('wall', 60, 0, { width: 40 });
+    const near = note(-22, 0, 120, 60, 'left');
+    const old = [
+      { x: -82, y: 0 },
+      { x: -92, y: 0 },
+      { x: -92, y: 10 },
+      { x: -100, y: 10 },
+    ];
+    const line = edge(
+      'note',
+      'host',
+      old.map((p) => ({ ...p }))
+    );
+    run([lane(-50, 0, 360, 100), host, wall, near], [line]);
+
+    expect(line.points).not.toEqual(old);
+    const [from, to] = [line.points[0], line.points.at(-1)!];
+    expect(from.x).toBeCloseTo(near.x! - 60);
+    expect(to.x).toBeCloseTo(-100);
+  });
+
+  it('looks further from its element for a note that has no place near it', () => {
+    // A label above the row takes every place within reach of the task: the note stands past it.
+    const host = shape('host', 0, 0);
+    const label = { id: 'label', x: 212, y: -29, width: 296, height: 18, isEdgeLabel: true };
+    const far = note(480, 0, 120, 60, 'left');
+    const old = [
+      { x: 420, y: 0 },
+      { x: 420, y: 30 },
+      { x: 50, y: 30 },
+    ];
+    const line = edge(
+      'note',
+      'host',
+      old.map((p) => ({ ...p }))
+    );
+    run([lane(300, 0, 800, 100), host, label as unknown as Node, far], [line]);
+
+    expect(line.points).not.toEqual(old);
+    expect(line.points).toHaveLength(4);
+    expect(line.points[0].y).toBeCloseTo(line.points.at(-1)!.y);
+    expect(line.points.at(-1)!.x).toBeCloseTo(50);
+  });
+
+  it('keeps the room made for one note for that note, not for the next', () => {
+    // Two wide notes of a task at the start of a lane as high as the row, a wall beside it:
+    // neither note has a place until room is made, and the room made for one holds one only.
+    const host = shape('host', 0, 0);
+    const wall = shape('wall', 110, 0, { width: 40 });
+    const notes = ['a', 'b'].map((id) =>
+      shape(id, 0, 0, {
+        width: 380,
+        height: 60,
+        metadata: {
+          endpointProfile: 'flat',
+          anchorTo: { hostId: 'host', gap: 18 },
+          attachFace: 'right',
+        },
+      })
+    );
+    const lines = notes.map((n) =>
+      edge(n.id, 'host', [
+        { x: 190, y: 0 },
+        { x: 200, y: 0 },
+        { x: 200, y: 20 },
+        { x: 50, y: 20 },
+      ])
+    );
+    run([lane(150, 0, 800, 100), host, wall, ...notes], lines, true);
+
+    // Each note has a stroke drawn afresh, its ends doubled, and the two stand apart.
+    for (const line of lines) {
+      expect(line.points).toHaveLength(4);
+      expect(line.points[0]).toEqual(line.points[1]);
+      expect(line.points[2]).toEqual(line.points[3]);
+    }
+    expect(Math.abs(notes[0].y! - notes[1].y!)).toBeGreaterThanOrEqual(60);
+  });
+  it('makes only as much room as a note needs beside the room that is there already', () => {
+    // The lane has 40 px free above the task and the note needs some 80: a strip as high as the
+    // whole note would leave half of itself empty.
+    const host = shape('host', 0, 0);
+    const wall = shape('wall', 110, 0, { width: 40 });
+    const wide = note(0, 0, 380, 60);
+    const line = edge('note', 'host', [
+      { x: 190, y: 0 },
+      { x: 200, y: 0 },
+      { x: 200, y: 20 },
+      { x: 50, y: 20 },
+    ]);
+    const band = lane(150, 0, 800, 160);
+    run([band, host, wall, wide], [line], true);
+
+    expect(line.points).toHaveLength(4);
+    expect(band.height).toBeGreaterThan(160);
+    expect(band.height).toBeLessThan(160 + 60);
+  });
 });
