@@ -37,3 +37,5 @@ upstream separately. One line each: commit, area, what was wrong.
 
 - [ ] `scripts/bpmn-lab/bpmn-lab.spec.ts`, "gives diagrams the parser takes": go down from 3,000 seeds
       to about 300 and drop its 60 s time limit. Keep seed 1230, which once crashed the generator.
+- swimlanes `direction/routeRepair.ts`: a message between participants that are not neighbours passes the ones between them, and the last repair, which keeps a message out of every other participant, found no way for it at all, so it could not leave a track it shared with another message; it may now pass the participants it passes already.
+- bpmn `bpmnDb.ts`, BPMN activity shape: a boundary event stands on the border of its activity, half inside it, on the side its flow leaves by, and covered a line of a long name; an activity with boundary events now keeps a band along every side clear of its name, and its markers above an event on its bottom border (`metadata.boundaryEvents`).

@@ -5,12 +5,16 @@ import { styles2String } from './handDrawnShapeStyles.js';
 import {
   ACTIVITY_HEIGHT,
   ACTIVITY_WIDTH,
+  EVENT_DIAMETER,
   faceProjectIntersect,
   glyphSvg,
   ICON_SIZE,
   positionLabelBelow,
   type BpmnNode,
 } from './bpmnShapeCore.js';
+
+/** The room between an activity's name and the boundary events on its border. */
+const BOUNDARY_GAP = 4;
 
 export async function bpmnActivity<T extends SVGGraphicsElement>(
   parent: D3Selection<T>,
@@ -28,9 +32,13 @@ export async function bpmnActivity<T extends SVGGraphicsElement>(
 
   const markers = activityNode.markers ?? [];
   const icon = activityNode.icon;
-  const topInset = icon ? ICON_SIZE + 6 : 10;
-  const bottomInset = markers.length > 0 ? ICON_SIZE + 4 : 10;
-  const width = Math.max(ACTIVITY_WIDTH, bbox.width + 16);
+  // Boundary events stand on the border, half inside the activity, on the side their flows
+  // leave by, which is not known yet: the name keeps clear of a band along every side, or an
+  // event would cover a line of it. The markers stay above an event on the bottom border.
+  const boundaryRoom = node.metadata?.boundaryEvents ? EVENT_DIAMETER / 2 + BOUNDARY_GAP : 0;
+  const topInset = Math.max(icon ? ICON_SIZE + 6 : 10, boundaryRoom);
+  const bottomInset = boundaryRoom + (markers.length > 0 ? ICON_SIZE + 4 : boundaryRoom ? 0 : 10);
+  const width = Math.max(ACTIVITY_WIDTH, bbox.width + Math.max(16, 2 * boundaryRoom));
   const height = Math.max(ACTIVITY_HEIGHT, bbox.height + topInset + bottomInset);
 
   const body = shapeSvg.insert('g', ':first-child').attr('class', 'bpmn-activity-body');
@@ -74,7 +82,7 @@ export async function bpmnActivity<T extends SVGGraphicsElement>(
       cell.html(`<g>${await glyphSvg(marker, step)}</g>`);
       cell.attr('transform', `translate(${-rowWidth / 2 + index * step}, 0)`);
     }
-    markerRow.attr('transform', `translate(0, ${height / 2 - step - 3})`);
+    markerRow.attr('transform', `translate(0, ${height / 2 - step - 3 - boundaryRoom})`);
   }
 
   if (bbox.height > 0) {

@@ -358,6 +358,12 @@ export class BpmnDb {
 
     let laneIndex = 0;
     const artifactHosts = this.artifactHosts(scope);
+    // Boundary events stand on the border of their activity, half inside it.
+    const withBoundaryEvents = new Set(
+      this.parsed.nodes
+        .filter((node) => node.keyword === 'boundary' && node.parentId)
+        .map((node) => node.parentId!)
+    );
     for (const parsed of this.parsed.nodes) {
       // A group with members is not laid out; it is drawn around them afterwards.
       if (this.scopeOf(parsed.id) !== scope || parsed.members) {
@@ -384,6 +390,7 @@ export class BpmnDb {
         metadata: {
           ...(isBand ? { laneRole: parsed.kind, laneIndex: laneIndex++ } : {}),
           ...(parsed.multiple ? { multiplicity: true } : {}),
+          ...(withBoundaryEvents.has(parsed.id) ? { boundaryEvents: true } : {}),
           // The state is drawn in the label, and kept here too for anything that reads the
           // diagram's elements rather than its drawing.
           ...(parsed.state ? { state: parsed.state } : {}),

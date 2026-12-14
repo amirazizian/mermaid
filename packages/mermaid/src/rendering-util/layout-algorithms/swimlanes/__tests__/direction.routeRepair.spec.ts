@@ -255,6 +255,49 @@ describe('repairMisleadingRoutes', () => {
     expect(distanceToBorder(message.points[message.points.length - 1], bank)).toBeLessThan(1);
   });
 
+  it('parts two messages that share a track through a participant between their ends', () => {
+    // Four participants one under the other. Each message passes the ones between its ends, as
+    // it must, and both were drawn up one track. The participants are too wide to go round.
+    const band = (id: string, y: number) => ({
+      id,
+      x: 150,
+      y,
+      width: 2000,
+      height: 120,
+      isGroup: true,
+      metadata: { laneRole: 'pool' },
+    });
+    const [shop, carrier, bank, post] = ['shop', 'carrier', 'bank', 'post'].map((id, i) =>
+      band(id, 60 + 140 * i)
+    );
+    const first = task('a', 80, 60, { parentId: 'shop' });
+    const second = task('b', 220, 60, { parentId: 'shop' });
+    const fromBank: TestEdge = {
+      id: 'm1',
+      start: 'bank',
+      end: 'a',
+      points: path([150, 280], [150, 130], [80, 130], [80, 100]),
+    };
+    const fromPost: TestEdge = {
+      id: 'm2',
+      start: 'post',
+      end: 'b',
+      points: path([150, 420], [150, 130], [220, 130], [220, 100]),
+    };
+    expect(shared(fromBank.points, fromPost.points)).toBeGreaterThan(100);
+    repairMisleadingRoutes(
+      [fromBank, fromPost],
+      nodes(shop, carrier, bank, post, first, second),
+      'LR'
+    );
+    expect(shared(fromBank.points, fromPost.points)).toBeLessThan(6);
+    // Each still ends on its own task and starts on its own participant.
+    expect(distanceToBorder(fromBank.points.at(-1)!, first)).toBeLessThan(1);
+    expect(distanceToBorder(fromPost.points.at(-1)!, second)).toBeLessThan(1);
+    expect(distanceToBorder(fromBank.points[0], bank)).toBeLessThan(1);
+    expect(distanceToBorder(fromPost.points[0], post)).toBeLessThan(1);
+  });
+
   it('leaves edges between nodes that declare no endpoint profile alone', () => {
     const plain = (id: string, x: number) => ({ id, x, y: 0, width: 100, height: 80 });
     const flow: TestEdge = { id: 'f', start: 'a', end: 'c', points: path([50, 0], [350, 0]) };

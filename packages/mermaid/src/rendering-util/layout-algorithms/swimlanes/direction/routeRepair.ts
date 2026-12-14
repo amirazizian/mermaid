@@ -118,6 +118,8 @@ interface Situation {
   /** The drawn shapes the edge has nothing to do with. */
   shapes: RectBounds[];
   texts: RectBounds[];
+  /** Those of `shapes` that are other participants, which a message is kept out of. */
+  foreign?: RectBounds[];
   /**
    * The routes of the other edges, whether they have an end in common with this one, and whether
    * they are a note's line, which is as a rule drawn afresh once the flows are final.
@@ -495,14 +497,13 @@ export function repairMisleadingRoutes(
   const situationOf = ({ edge, ends }: Repairable): Situation => {
     const exempt = new Set([ends[0].id, ends[1].id, labelNodeIdOf(edge)]);
     const inTheWay = obstacles.filter((o) => !exempt.has(o.id));
+    const foreign = ends.some((end) => end.isBand)
+      ? foreignParticipantBoxes(nodes, edge.start, edge.end)
+      : [];
     return {
       ends,
-      shapes: [
-        ...inTheWay.flatMap((o) => (o.shape ? [o.shape] : [])),
-        ...(ends.some((end) => end.isBand)
-          ? foreignParticipantBoxes(nodes, edge.start, edge.end)
-          : []),
-      ],
+      shapes: [...inTheWay.flatMap((o) => (o.shape ? [o.shape] : [])), ...foreign],
+      foreign,
       texts: inTheWay.flatMap((o) => (o.text ? [o.text] : [])),
       others: routed
         .filter((e) => e !== edge)
@@ -525,15 +526,28 @@ export function repairMisleadingRoutes(
         continue;
       }
       const holder = hasBand ? undefined : commonGroupBox(ends[0].node, ends[1].node, nodeByIdMap);
-      for (const attempt of TRIES) {
-        const route = routeAfresh(old, situation, attempt, holder);
-        const score = route && route.length >= 2 ? misleadingScore(route, situation) : least;
-        if (score < least) {
-          least = score;
-          edge.points = route;
-          changed = true;
+      // A message between participants that are not neighbours passes the ones between them, and
+      // finds no way while they are kept shut: then it may pass those it passes already, so that
+      // it can at least leave a track it shares with another message.
+      const passed = (situation.foreign ?? []).filter((box) =>
+        old.some((p, i) => i > 0 && segmentEntersRect(old[i - 1], p, box, TOUCH))
+      );
+      const open = { ...situation, shapes: situation.shapes.filter((r) => !passed.includes(r)) };
+      for (const around of passed.length ? [situation, open] : [situation]) {
+        for (const attempt of TRIES) {
+          const route = routeAfresh(old, around, attempt, holder);
+          const score = route && route.length >= 2 ? misleadingScore(route, situation) : least;
+          if (score < least) {
+            least = score;
+            edge.points = route;
+            changed = true;
+          }
+          if (least === 0) {
+            break;
+          }
         }
-        if (least === 0) {
+        // Passing those participants is all that is left to count: nothing to gain by opening them.
+        if (least <= WRONG_SHAPE * passed.length) {
           break;
         }
       }

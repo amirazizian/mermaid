@@ -303,6 +303,14 @@ describe('bpmnDb', () => {
     expect(nodeById(nodes, 'b').metadata?.anchorTo).toEqual({ hostId: 't' });
   });
 
+  it('tells an activity that boundary events stand on its border, so it keeps its name clear', () => {
+    const { nodes } = build(
+      'bpmn-beta LR\n  lane "L"\n    user task t "T"\n      boundary timer b "2 days"\n    task u "U"'
+    );
+    expect(nodeById(nodes, 't').metadata?.boundaryEvents).toBe(true);
+    expect(nodeById(nodes, 'u').metadata?.boundaryEvents).toBeUndefined();
+  });
+
   describe('associations', () => {
     const source = `bpmn-beta LR
   lane l1 "L"

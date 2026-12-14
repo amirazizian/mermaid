@@ -249,6 +249,36 @@ describe('BPMN shapes draw their own marks', () => {
   });
 });
 
+describe('an activity with boundary events', () => {
+  const rect = (name: string) =>
+    Number(document.querySelector('rect.bpmn-activity-rect')!.getAttribute(name));
+  const markersY = () =>
+    Number(
+      /translate\([^,]+,\s*([\d.-]+)/.exec(
+        document.querySelector('.bpmn-activity-markers')!.getAttribute('transform')!
+      )![1]
+    );
+  const long = { label: 'Check the documents against the offer rules of the customer' };
+
+  it('keeps a band clear of its name along its sides, where an event may stand', async () => {
+    await draw('bpmn-activity', long);
+    const [plainWidth, plainHeight] = [rect('width'), rect('height')];
+    expect(plainWidth).toBeGreaterThan(100);
+    await draw('bpmn-activity', { ...long, metadata: { boundaryEvents: true } });
+    // 22 px on either side in place of 8.
+    expect(rect('width')).toBeCloseTo(plainWidth + 28);
+    expect(rect('height')).toBeGreaterThanOrEqual(plainHeight);
+  });
+
+  it('draws its markers above an event on its bottom border', async () => {
+    await draw('bpmn-activity', { markers: ['bpmn:loop'] });
+    const plain = rect('height') / 2 - markersY();
+    await draw('bpmn-activity', { markers: ['bpmn:loop'], metadata: { boundaryEvents: true } });
+    // Measured from the bottom border, which moves down as the activity grows.
+    expect(rect('height') / 2 - markersY()).toBeGreaterThan(plain + 18);
+  });
+});
+
 describe('shape and glyph compose', () => {
   it('draws a glyph only when one is asked for', async () => {
     await draw('bpmn-start');
